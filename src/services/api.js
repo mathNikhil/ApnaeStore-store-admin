@@ -65,6 +65,9 @@ export const storeAdminAPI = {
         apiRequest(`/api/store/${storeId}/admin/orders/${orderId}`),
     updateOrderStatus: (storeId, orderId, status, note, overrideRisk = false) => 
         apiRequest(`/api/store/${storeId}/admin/orders/${orderId}/status`, 'PUT', { status, note, ...(overrideRisk ? { overrideRisk: true } : {}) }),
+    // Reports page: one call returns everything (product or service version)
+    getAnalytics: (storeId, params = {}) =>
+        apiRequest(`/api/store/${storeId}/admin/analytics?${new URLSearchParams(params).toString()}`),
     getOrderStats: (storeId) =>
         apiRequest(`/api/store/${storeId}/admin/orders/stats`),
 
