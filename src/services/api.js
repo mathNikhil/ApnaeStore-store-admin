@@ -29,7 +29,8 @@ const apiRequest = async (endpoint, method = 'GET', data = null) => {
         // state and bounce back to login (preserving ?store= so the login
         // screen still knows which store this is) rather than leaving the
         // app sitting in a half-authenticated state.
-        if (response.status === 401 && endpoint !== '/api/store-admin/login') {
+        const isLoginCall = endpoint === '/api/store-admin/login' || endpoint.startsWith('/api/store-admin/staff-email-login') || endpoint.startsWith('/api/store-admin/staff-login') || endpoint.startsWith('/api/store-admin/staff-google-login');
+        if (response.status === 401 && !isLoginCall) {
             localStorage.removeItem('storeAdminToken');
             localStorage.removeItem('storeAdminUser');
             localStorage.removeItem('currentStoreId');
@@ -56,6 +57,14 @@ const apiRequest = async (endpoint, method = 'GET', data = null) => {
 
 // Store Admin APIs
 export const storeAdminAPI = {
+    getLoginSettings: (storeId) => apiRequest(`/api/store/${storeId}/admin/staff/login-settings`),
+    setLoginSettings: (storeId, companyLogin) =>
+        apiRequest(`/api/store/${storeId}/admin/staff/login-settings`, 'PATCH', { companyLogin }),
+    getStaffOutlets: (storeId) => apiRequest(`/api/store/${storeId}/admin/staff/outlets`),
+    saveStaffAccess: (storeId, staffId, body) =>
+        apiRequest(`/api/store/${storeId}/admin/staff/${staffId}/access`, 'PATCH', body),
+    changeMyPassword: (storeId, currentPassword, newPassword) =>
+        apiRequest(`/api/store/${storeId}/admin/staff/me/password`, 'POST', { currentPassword, newPassword }),
     // Orders
     getOrders: (storeId, params = {}) => {
         const query = new URLSearchParams(params).toString();
@@ -140,6 +149,10 @@ export const storeAdminAuthAPI = {
         apiRequest('/api/store-admin/login', 'POST', { subdomain, password }),
     staffGoogleLogin: (subdomain, credential) =>
         apiRequest('/api/store-admin/staff-google-login', 'POST', { subdomain, credential }),
+    staffLoginOptions: (subdomain) =>
+        apiRequest(`/api/store-admin/staff-login-options?subdomain=${encodeURIComponent(subdomain)}`),
+    staffEmailLogin: (subdomain, email, password) =>
+        apiRequest('/api/store-admin/staff-email-login', 'POST', { subdomain, email, password }),
     staffLogin: (subdomain, phone, pin) =>
         apiRequest('/api/store-admin/staff-login', 'POST', { subdomain, phone, pin }),
     logout: (storeId) =>

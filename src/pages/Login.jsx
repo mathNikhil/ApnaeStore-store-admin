@@ -7,6 +7,10 @@ const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 const Login = () => {
     const [mode, setMode] = useState('owner');   // 'owner' | 'staff'
     const [password, setPassword] = useState('');
+    const [staffEmail, setStaffEmail] = useState('');
+    const [staffPassword, setStaffPassword] = useState('');
+    const [staffLoading, setStaffLoading] = useState(false);
+    const [companyLogin, setCompanyLogin] = useState(false);
     const [loading, setLoading] = useState(false);
     const [googleLoading, setGoogleLoading] = useState(false);
     const [error, setError] = useState('');
@@ -17,6 +21,13 @@ const Login = () => {
     const passwordRef = useRef(null);
     const googleBtnRef = useRef(null);
     const navigate = useNavigate();
+
+    useEffect(() => {
+        if (!subdomain) return;
+        storeAdminAuthAPI.staffLoginOptions(subdomain)
+            .then(r => setCompanyLogin(!!(r.data && r.data.companyLogin)))
+            .catch(() => setCompanyLogin(false));
+    }, [subdomain]);
 
     useEffect(() => {
         const params = new URLSearchParams(window.location.search);
@@ -71,18 +82,7 @@ const Login = () => {
         try {
             const result = await storeAdminAuthAPI.staffGoogleLogin(subdomain, response.credential);
             if (result.success) {
-                localStorage.setItem('storeAdminToken', result.data.token);
-                localStorage.setItem('currentStoreId', result.data.storeId);
-                localStorage.setItem('currentStoreName', result.data.storeName || '');
-                localStorage.setItem('currentStoreSubdomain', subdomain);
-                localStorage.setItem('storeAdminRole', 'staff');
-                localStorage.setItem('storeAdminStaffId', result.data.staffId);
-                localStorage.setItem('storeAdminStaffName', result.data.staffName || '');
-                localStorage.setItem('storeAdminStaffEmail', result.data.staffEmail || '');
-                localStorage.setItem('storeAdminPermissions', JSON.stringify(result.data.permissions || []));
-                const perms = result.data.permissions || [];
-                const firstPage = perms[0]?.page || 'dashboard';
-                window.location.href = '/' + firstPage;
+                saveStaffSession(result.data);
             } else {
                 setError(result.error || 'Google login failed. Your account may not have access to this store.');
             }
@@ -109,6 +109,44 @@ const Login = () => {
         return `${mins}:${secs.toString().padStart(2, '0')}`;
     };
 
+    const saveStaffSession = (data, method = 'google') => {
+        localStorage.setItem('storeAdminLoginMethod', method);
+        localStorage.setItem('storeAdminToken', data.token);
+        localStorage.setItem('currentStoreId', data.storeId);
+        localStorage.setItem('currentStoreName', data.storeName || '');
+        localStorage.setItem('currentStoreSubdomain', subdomain);
+        localStorage.setItem('storeAdminRole', 'staff');
+        localStorage.setItem('storeAdminStaffId', data.staffId);
+        localStorage.setItem('storeAdminStaffName', data.staffName || '');
+        localStorage.setItem('storeAdminStaffEmail', data.staffEmail || '');
+        localStorage.setItem('storeAdminPermissions', JSON.stringify(data.permissions || []));
+        if (data.outletId) {
+            localStorage.setItem('storeAdminOutletId', data.outletId);
+            localStorage.setItem('storeAdminOutletName', data.outletName || '');
+        } else {
+            localStorage.removeItem('storeAdminOutletId');
+            localStorage.removeItem('storeAdminOutletName');
+        }
+        const perms = data.permissions || [];
+        window.location.href = '/' + (perms[0]?.page || 'orders');
+    };
+
+    const handleStaffEmailLogin = async (e) => {
+        e.preventDefault();
+        setError('');
+        if (!staffEmail.trim() || !staffPassword) { setError('Enter your company email and password'); return; }
+        setStaffLoading(true);
+        try {
+            const result = await storeAdminAuthAPI.staffEmailLogin(subdomain, staffEmail.trim(), staffPassword);
+            if (result.success) saveStaffSession(result.data, 'email');
+            else setError(result.error || 'Login failed');
+        } catch (err) {
+            setError(err.message || 'Login failed');
+        } finally {
+            setStaffLoading(false);
+        }
+    };
+
     const handleOwnerLogin = async (e) => {
         e.preventDefault();
         setError('');
@@ -127,6 +165,9 @@ const Login = () => {
                 localStorage.removeItem('storeAdminStaffName');
                 localStorage.removeItem('storeAdminStaffEmail');
                 localStorage.removeItem('storeAdminStaffId');
+                localStorage.removeItem('storeAdminOutletId');
+                localStorage.removeItem('storeAdminOutletName');
+                localStorage.removeItem('storeAdminLoginMethod');
                 navigate('/dashboard');
             } else if (result.lockedOut) {
                 setLockedOut(true); setCooldownEnds(result.cooldownEnds); setCountdown(result.remainingMs);
@@ -209,9 +250,29 @@ const Login = () => {
                     </form>
                 ) : (
                     <div>
+                        {companyLogin && (<>
+                        <form onSubmit={handleStaffEmailLogin} autoComplete="off">
+                            <div style={s.inputGroup}>
+                                <label style={s.label}>Company email</label>
+                                <input type="email" value={staffEmail} autoComplete="username"
+                                    onChange={(e) => setStaffEmail(e.target.value)}
+                                    placeholder="you@yourcompany.com" style={s.input} />
+                            </div>
+                            <div style={s.inputGroup}>
+                                <label style={s.label}>Password</label>
+                                <input type="password" value={staffPassword} autoComplete="current-password"
+                                    onChange={(e) => setStaffPassword(e.target.value)}
+                                    placeholder="Password your store owner gave you" style={s.input} />
+                            </div>
+                            <button type="submit" disabled={staffLoading} style={s.button}>
+                                {staffLoading ? 'Signing in...' : 'Sign in'}
+                            </button>
+                        </form>
+                        <div style={{ textAlign: 'center', color: '#999', fontSize: '12px', margin: '18px 0 0' }}>or</div>
+                        </>)}
                         <div style={s.googleSection}>
                             <p style={s.googleHint}>
-                                Sign in with the Google account your store owner linked to your staff profile.
+                                {companyLogin ? 'Or sign in' : 'Sign in'} with the Google account your store owner linked to your staff profile.
                             </p>
                             {googleLoading ? (
                                 <div style={{ textAlign: 'center', padding: '20px', color: '#666' }}>Verifying...</div>
@@ -225,7 +286,7 @@ const Login = () => {
                             )}
                         </div>
                         <div style={s.footer}>
-                            <small>Your Gmail must be linked to your staff profile by the store owner.</small>
+                            <small>Your email must be added to your staff profile by the store owner.</small>
                         </div>
                     </div>
                 )}

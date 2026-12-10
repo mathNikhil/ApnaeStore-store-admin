@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Sidebar from '../components/Sidebar';
+import { storeAdminAPI } from '../services/api';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5002';
 
@@ -17,6 +18,8 @@ const ALL_PAGES = [
     { key: 'appointments', label: 'Appointments',     icon: '📅' },
 ];
 
+const OUTLET_PAGE_KEYS = ['orders', 'reports'];
+
 const Staff = () => {
     const [staff, setStaff] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -32,6 +35,31 @@ const Staff = () => {
     // Portal access modal state
     const [accessModal, setAccessModal] = useState(null); // { member } or null
     const [accessEmail, setAccessEmail] = useState('');
+    const [accessLoginEmail, setAccessLoginEmail] = useState('');
+    const [accessPassword, setAccessPassword] = useState('');
+    const [accessOutlet, setAccessOutlet] = useState('');
+    const [outlets, setOutlets] = useState([]);
+    const [companyLogin, setCompanyLogin] = useState(false);
+    const [loginBusy, setLoginBusy] = useState(false);
+    const isOwner = (localStorage.getItem('storeAdminRole') || 'owner') === 'owner';
+
+    useEffect(() => {
+        if (!isOwner) return;
+        storeAdminAPI.getLoginSettings(localStorage.getItem('currentStoreId'))
+            .then(r => setCompanyLogin(!!(r.data && r.data.companyLogin)))
+            .catch(() => {});
+    }, []);
+
+    const toggleCompanyLogin = async () => {
+        const next = !companyLogin;
+        if (!next && !window.confirm('Turn off company email login? Staff who sign in with email and password will be signed out and the option disappears from the login screens. Google sign-in stays.')) return;
+        setLoginBusy(true);
+        try {
+            const r = await storeAdminAPI.setLoginSettings(localStorage.getItem('currentStoreId'), next);
+            setCompanyLogin(!!r.data.companyLogin);
+        } catch (e) { alert(e.message || 'Could not change this setting'); }
+        finally { setLoginBusy(false); }
+    };
     const [accessPerms, setAccessPerms] = useState({}); // { pageKey: 'view'|'edit'|null }
     const [accessSaving, setAccessSaving] = useState(false);
     const [accessError, setAccessError] = useState('');
@@ -159,7 +187,13 @@ const Staff = () => {
         }
         setAccessPerms(existing);
         setAccessEmail(member.google_email || '');
+        setAccessLoginEmail(member.login_email || '');
+        setAccessPassword('');
+        setAccessOutlet(member.outlet_id || '');
         setAccessError('');
+        storeAdminAPI.getStaffOutlets(storeId())
+            .then(r => setOutlets(Array.isArray(r.data) ? r.data : []))
+            .catch(() => setOutlets([]));
         setAccessModal({ member });
     };
 
@@ -184,46 +218,59 @@ const Staff = () => {
         setAccessPerms(prev => ({ ...prev, [pageKey]: level }));
     };
 
+    const handleOutletChange = (id) => {
+        setAccessOutlet(id);
+        if (id) {
+            // outlet logins can only use Orders and Reports
+            setAccessPerms(prev => {
+                const next = {};
+                OUTLET_PAGE_KEYS.forEach(k => { if (prev[k]) next[k] = prev[k]; });
+                return next;
+            });
+        }
+    };
+
     const handleAccessSave = async () => {
         setAccessError('');
         const permissions = Object.entries(accessPerms).map(([page, access]) => ({ page, access }));
-        if (permissions.length > 0 && !accessEmail.trim()) {
-            setAccessError('Gmail address is required when granting page access.');
-            return;
-        }
-        if (accessEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(accessEmail.trim())) {
-            setAccessError('Enter a valid email address.');
+        const emailOk = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+        const hadPassword = !!accessModal.member.has_password && accessModal.member.login_email === accessLoginEmail.trim().toLowerCase();
+        const hasCompanyLogin = !!accessLoginEmail.trim() && (accessPassword || hadPassword);
+        if (accessEmail.trim() && !emailOk(accessEmail.trim())) { setAccessError('Enter a valid Gmail address.'); return; }
+        if (accessLoginEmail.trim() && !emailOk(accessLoginEmail.trim())) { setAccessError('Enter a valid company email.'); return; }
+        if (accessLoginEmail.trim() && !hasCompanyLogin) { setAccessError('Set a password for the company email login.'); return; }
+        if (accessPassword && accessPassword.length < 8) { setAccessError('Password needs at least 8 characters, with a letter and a number.'); return; }
+        if (permissions.length > 0 && !accessEmail.trim() && !hasCompanyLogin) {
+            setAccessError('Add a company email with a password, or a Gmail address, so this person can sign in.');
             return;
         }
         setAccessSaving(true);
         try {
-            const r = await fetch(
-                `${API_BASE}/api/store/${storeId()}/admin/staff/${accessModal.member.id}/permissions`,
-                {
-                    method: 'PATCH',
-                    headers: authHeaders(),
-                    body: JSON.stringify({
-                        permissions,
-                        google_email: accessEmail.trim() || null,
-                    }),
-                }
-            );
-            const d = await r.json();
+            const body = {
+                permissions,
+                google_email: accessEmail.trim() || null,
+                login_email: accessLoginEmail.trim() || null,
+                outlet_id: accessOutlet || null,
+            };
+            if (accessPassword) body.password = accessPassword;
+            const d = await storeAdminAPI.saveStaffAccess(storeId(), accessModal.member.id, body);
             if (!d.success) { setAccessError(d.error || 'Failed to save permissions'); return; }
-            // Update local state
             setStaff(prev => prev.map(m =>
                 m.id === accessModal.member.id
-                    ? { ...m, permissions: d.data.permissions, google_email: d.data.google_email }
+                    ? { ...m, permissions: d.data.permissions, google_email: d.data.google_email,
+                        login_email: d.data.login_email, outlet_id: d.data.outlet_id,
+                        outlet_name: d.data.outlet_name, has_password: d.data.has_password }
                     : m
             ));
             closeAccessModal();
         } catch (e) {
-            setAccessError('Network error');
+            setAccessError(e.message || 'Network error');
         } finally {
             setAccessSaving(false);
         }
     };
 
+    const visiblePages = ALL_PAGES.filter(p => !accessOutlet || OUTLET_PAGE_KEYS.includes(p.key));
     const enabledCount = Object.keys(accessPerms).length;
 
     if (loading) {
@@ -251,6 +298,23 @@ const Staff = () => {
                     </div>
                     <button style={s.addBtn} onClick={openAdd}>+ Add Staff</button>
                 </div>
+
+                {isOwner && (
+                    <div style={{ background: '#fff', border: '1px solid #e8eaed', borderRadius: 12, padding: '14px 16px', marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                        <div style={{ maxWidth: 560 }}>
+                            <div style={{ fontWeight: 700, fontSize: 14 }}>Company email login {companyLogin ? '(on)' : '(off)'}</div>
+                            <div style={{ fontSize: 12, color: '#8e9eab', marginTop: 3 }}>
+                                {companyLogin
+                                    ? 'Staff can sign in to the admin panel and the storefront counter with their company email and the password you set. Google sign-in still works.'
+                                    : 'Off: staff sign in with Google only. Turn on to let staff use a company email and a password you set.'}
+                            </div>
+                        </div>
+                        <button onClick={toggleCompanyLogin} disabled={loginBusy}
+                            style={{ padding: '8px 16px', border: 'none', borderRadius: 8, fontWeight: 700, cursor: 'pointer', background: companyLogin ? '#fdecea' : '#006d2f', color: companyLogin ? '#c62828' : '#fff' }}>
+                            {companyLogin ? 'Turn off' : 'Turn on'}
+                        </button>
+                    </div>
+                )}
 
                 {/* Add / Edit form */}
                 {showForm && (
@@ -330,7 +394,7 @@ const Staff = () => {
                                         {permCount > 0 ? (
                                             <div style={s.accessBadge}>
                                                 <span style={{ fontSize: 10 }}>🔑</span>
-                                                <span>{permCount} page{permCount !== 1 ? 's' : ''} · {m.google_email}</span>
+                                                <span>{permCount} page{permCount !== 1 ? 's' : ''} · {m.login_email || m.google_email}{m.outlet_name ? ` · ${m.outlet_name} only` : ''}</span>
                                             </div>
                                         ) : (
                                             <div style={s.noAccessBadge}>No portal access</div>
@@ -374,9 +438,56 @@ const Staff = () => {
                         </div>
 
                         <div style={s.modalBody}>
+                            {/* Company email + password */}
+                            {companyLogin && (<div style={{ marginBottom: 20 }}>
+                                <label style={s.label}>Company email (sign in with email + password)</label>
+                                <input
+                                    style={{ ...s.input, marginTop: 6, width: '100%', boxSizing: 'border-box' }}
+                                    type="email" autoComplete="off"
+                                    placeholder="name@yourcompany.com"
+                                    value={accessLoginEmail}
+                                    onChange={e => setAccessLoginEmail(e.target.value)}
+                                />
+                                {accessLoginEmail.trim() && (
+                                    <>
+                                        <label style={{ ...s.label, display: 'block', marginTop: 10 }}>
+                                            {accessModal.member.has_password ? 'New password (leave empty to keep the current one)' : 'Password for this person'}
+                                        </label>
+                                        <input
+                                            style={{ ...s.input, marginTop: 6, width: '100%', boxSizing: 'border-box' }}
+                                            type="text" autoComplete="off" spellCheck={false}
+                                            placeholder={accessModal.member.has_password ? '•••••••• (password is set)' : 'At least 8 characters, letters and numbers'}
+                                            value={accessPassword}
+                                            onChange={e => setAccessPassword(e.target.value)}
+                                        />
+                                    </>
+                                )}
+                                <p style={{ margin: '5px 0 0', fontSize: 11, color: '#8e9eab' }}>
+                                    You set the password and tell it to the person. We keep only a scrambled copy, so nobody can read it back later, including you. Forgot it? Set a new one here. Setting a new password signs them out everywhere.
+                                </p>
+                            </div>)}
+
+                            {/* Outlet */}
+                            <div style={{ marginBottom: 20 }}>
+                                <label style={s.label}>Outlet</label>
+                                <select
+                                    style={{ ...s.input, marginTop: 6, width: '100%', boxSizing: 'border-box' }}
+                                    value={accessOutlet}
+                                    onChange={e => handleOutletChange(e.target.value)}
+                                >
+                                    <option value="">All outlets</option>
+                                    {outlets.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                                </select>
+                                <p style={{ margin: '5px 0 0', fontSize: 11, color: '#8e9eab' }}>
+                                    {accessOutlet
+                                        ? 'This person sees only this outlet’s orders, and can use only Orders and Reports.'
+                                        : outlets.length ? 'Pick an outlet to lock this person to it.' : 'No outlets found. Add outlets in your store profile to lock staff to one.'}
+                                </p>
+                            </div>
+
                             {/* Gmail */}
                             <div style={{ marginBottom: 20 }}>
-                                <label style={s.label}>Staff Gmail Address</label>
+                                <label style={s.label}>Gmail address (optional, sign in with Google)</label>
                                 <input
                                     style={{ ...s.input, marginTop: 6, width: '100%', boxSizing: 'border-box' }}
                                     type="email"
@@ -392,27 +503,27 @@ const Staff = () => {
                             {/* Page permissions */}
                             <div style={{ marginBottom: 16 }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                                    <label style={s.label}>Page Access ({enabledCount} of {ALL_PAGES.length} enabled)</label>
+                                    <label style={s.label}>Page Access ({enabledCount} of {visiblePages.length} enabled)</label>
                                     <div style={{ display: 'flex', gap: 6 }}>
                                         <button
                                             style={s.toggleAllBtn}
                                             onClick={() => {
-                                                if (enabledCount === ALL_PAGES.length) {
+                                                if (enabledCount === visiblePages.length) {
                                                     setAccessPerms({});
                                                 } else {
                                                     const all = {};
-                                                    ALL_PAGES.forEach(p => { all[p.key] = accessPerms[p.key] || 'view'; });
+                                                    visiblePages.forEach(p => { all[p.key] = accessPerms[p.key] || 'view'; });
                                                     setAccessPerms(all);
                                                 }
                                             }}
                                         >
-                                            {enabledCount === ALL_PAGES.length ? 'Remove all' : 'Select all'}
+                                            {enabledCount === visiblePages.length ? 'Remove all' : 'Select all'}
                                         </button>
                                     </div>
                                 </div>
 
                                 <div style={s.pageGrid}>
-                                    {ALL_PAGES.map(page => {
+                                    {visiblePages.map(page => {
                                         const isEnabled = !!accessPerms[page.key];
                                         const level = accessPerms[page.key];
                                         return (

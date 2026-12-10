@@ -52,9 +52,37 @@ const Sidebar = ({ onToggle }) => {
     const storeName = localStorage.getItem('currentStoreName');
     const [pendingCount, setPendingCount] = useState(null);
 
+    const [pwOpen, setPwOpen] = useState(false);
+    const [pwCur, setPwCur] = useState('');
+    const [pwNew, setPwNew] = useState('');
+    const [pwMsg, setPwMsg] = useState({ ok: false, text: '' });
+    const [pwBusy, setPwBusy] = useState(false);
+    const outletName = localStorage.getItem('storeAdminOutletName') || '';
+    const emailLogin = localStorage.getItem('storeAdminLoginMethod') === 'email';
+
+    const submitPassword = async (e) => {
+        e.preventDefault();
+        setPwMsg({ ok: false, text: '' });
+        setPwBusy(true);
+        try {
+            await storeAdminAPI.changeMyPassword(localStorage.getItem('currentStoreId'), pwCur, pwNew);
+            setPwMsg({ ok: true, text: 'Password changed. Other devices are signed out.' });
+            setPwCur(''); setPwNew('');
+        } catch (err) {
+            setPwMsg({ ok: false, text: err.message || 'Could not change password' });
+        } finally { setPwBusy(false); }
+    };
+
     useEffect(() => {
         const storeId = localStorage.getItem('currentStoreId');
         if (!storeId) return;
+        // staff without Orders/Dashboard access would just get a 403 here
+        const r = localStorage.getItem('storeAdminRole') || 'owner';
+        if (r === 'staff') {
+            let allowed = false;
+            try { allowed = JSON.parse(localStorage.getItem('storeAdminPermissions') || '[]').some(p => p.page === 'orders' || p.page === 'dashboard'); } catch { allowed = false; }
+            if (!allowed) return;
+        }
         storeAdminAPI.getOrderStats(storeId)
             .then((result) => {
                 if (result.success) setPendingCount(parseInt(result.data.total_orders, 10) || 0);
@@ -86,6 +114,9 @@ const Sidebar = ({ onToggle }) => {
         localStorage.removeItem('storeAdminStaffId');
         localStorage.removeItem('storeAdminStaffName');
         localStorage.removeItem('storeAdminPermissions');
+        localStorage.removeItem('storeAdminOutletId');
+        localStorage.removeItem('storeAdminOutletName');
+        localStorage.removeItem('storeAdminLoginMethod');
         navigate(subdomain ? `/login?store=${subdomain}` : '/login');
     };
 
@@ -169,6 +200,24 @@ const Sidebar = ({ onToggle }) => {
             </div>
 
             {/* Store banner */}
+            {pwOpen && (
+                <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                    onClick={() => setPwOpen(false)}>
+                    <form onSubmit={submitPassword} onClick={e => e.stopPropagation()}
+                        style={{ background: '#fff', color: '#1a1a2e', padding: 24, borderRadius: 12, width: 340, maxWidth: '90%' }}>
+                        <h3 style={{ margin: '0 0 14px' }}>Change my password</h3>
+                        {pwMsg.text && <div style={{ padding: 8, borderRadius: 6, marginBottom: 10, fontSize: 13, background: pwMsg.ok ? '#e8f5ee' : '#ffebee', color: pwMsg.ok ? '#1a3a26' : '#c62828' }}>{pwMsg.text}</div>}
+                        <input type="password" placeholder="Current password" value={pwCur} onChange={e => setPwCur(e.target.value)} autoComplete="current-password"
+                            style={{ width: '100%', boxSizing: 'border-box', padding: 10, marginBottom: 10, border: '1px solid #ddd', borderRadius: 8 }} />
+                        <input type="password" placeholder="New password (8+ chars, letters and numbers)" value={pwNew} onChange={e => setPwNew(e.target.value)} autoComplete="new-password"
+                            style={{ width: '100%', boxSizing: 'border-box', padding: 10, marginBottom: 14, border: '1px solid #ddd', borderRadius: 8 }} />
+                        <div style={{ display: 'flex', gap: 8 }}>
+                            <button type="submit" disabled={pwBusy || !pwCur || !pwNew} style={{ flex: 1, padding: 10, background: '#006d2f', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 700, cursor: 'pointer' }}>{pwBusy ? 'Saving...' : 'Save'}</button>
+                            <button type="button" onClick={() => setPwOpen(false)} style={{ padding: 10, background: '#f1f1f1', border: 'none', borderRadius: 8, cursor: 'pointer' }}>Close</button>
+                        </div>
+                    </form>
+                </div>
+            )}
             {storeName && (
                 <div style={styles.storeBanner}>
                     <div style={styles.storeLabel}>MANAGING</div>
@@ -177,6 +226,9 @@ const Sidebar = ({ onToggle }) => {
                         <div style={{ fontSize: '11px', color: '#4ade80', marginTop: '4px' }}>
                             👤 {staffName} · Staff
                         </div>
+                    )}
+                    {role === 'staff' && outletName && (
+                        <div style={{ fontSize: '11px', color: '#fbbf24', marginTop: '2px' }}>📍 {outletName}</div>
                     )}
                 </div>
             )}
@@ -207,6 +259,12 @@ const Sidebar = ({ onToggle }) => {
                     <span style={styles.clusterLabel}>Store Online</span>
                     <span style={styles.stableTag}>Active</span>
                 </div>
+                {role === 'staff' && emailLogin && (
+                    <button onClick={() => { setPwOpen(true); setPwMsg({ ok: false, text: '' }); }}
+                        style={{ ...styles.logoutBtn, background: 'rgba(255,255,255,0.06)', color: '#cbd5e1', border: '1px solid rgba(255,255,255,0.12)', marginBottom: '8px' }}>
+                        <span>🔑</span><span>Change my password</span>
+                    </button>
+                )}
                 <button onClick={handleLogout} style={styles.logoutBtn}>
                     <span>↪</span>
                     <span>Logout</span>
