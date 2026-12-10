@@ -61,26 +61,131 @@ const Attention = ({ tone, title, body, onClick }) => (
     </div>
 );
 
-// Horizontal ranked list with an inline bar; `max` is the biggest value in the list.
-const RankList = ({ rows, empty }) => {
+// ───────────── colour rules (fixed, not relative) ─────────────
+// green = healthy, amber = keep an eye on it, red = fix it. Thresholds are plain rules the owner can read.
+const TONE = { good: '#2e9e5b', watch: '#e8a317', bad: '#e5534b' };
+const toneByMax = (v, goodMax, watchMax) => (v === null || v === undefined ? null : v <= goodMax ? 'good' : v <= watchMax ? 'watch' : 'bad');
+const RULES = {
+    lost: (rate) => toneByMax(rate, 10, 20),          // cancelled / returned share of orders
+    noShow: (rate) => toneByMax(rate, 5, 10),         // no-show share of finished bookings
+    cancel: (rate) => toneByMax(rate, 10, 20),        // cancelled share of finished bookings
+    speedHrs: (h) => toneByMax(h, 24, 72),            // order to delivered
+    staffNoShow: (bookings, noShow) => (bookings >= 5 ? toneByMax((noShow / bookings) * 100, 5, 15) : null),
+    dayCancelled: (orders, cancelled) => (orders + cancelled >= 3 ? toneByMax((cancelled / (orders + cancelled)) * 100, 10, 20) : null),
+};
+const toneColor = (t) => (t ? TONE[t] : undefined);
+
+// Ranked list with sorting. Every row carries numbers in `m`; the server sends up to 30-50 rows, so
+// "low to high" really shows the lowest, not just the top few flipped over.
+// A row may carry `tone` (good | watch | bad); rows without it stay a neutral blue.
+const RankList = ({ rows, empty, sorts, limit = 8, valueOf, legend }) => {
+    const [by, setBy] = useState(sorts[0].key);
+    const [dir, setDir] = useState('desc');
+    const [all, setAll] = useState(false);
     if (!rows.length) return <div style={styles.empty}>{empty}</div>;
-    const max = Math.max(...rows.map((r) => r.bar), 1);
+    const sign = dir === 'desc' ? -1 : 1;
+    const sorted = [...rows].sort((a, b) => sign * (a.m[by] - b.m[by]) || String(a.name).localeCompare(String(b.name)));
+    const max = Math.max(...rows.map((r) => r.m[by]), 1);
+    const shown = all ? sorted : sorted.slice(0, limit);
+    const anyTone = rows.some((r) => r.tone);
     return (
         <div>
-            {rows.map((r, i) => (
-                <div key={r.key} style={styles.rankRow}>
-                    <div style={styles.rankNo}>{i + 1}</div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={styles.rankTop}>
-                            <span style={styles.rankName}>{r.name}</span>
-                            <span style={styles.rankVal}>{r.value}</span>
+            <div style={styles.sortBar}>
+                <span style={styles.sortLabel}>Sort by</span>
+                <select value={by} onChange={(e) => setBy(e.target.value)} style={styles.sortSelect} aria-label="Sort by">
+                    {sorts.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+                </select>
+                <button onClick={() => setDir(dir === 'desc' ? 'asc' : 'desc')} style={styles.sortDir} aria-label="Reverse order">
+                    {dir === 'desc' ? '↓ High to low' : '↑ Low to high'}
+                </button>
+            </div>
+            {shown.map((r, i) => {
+                const color = toneColor(r.tone) || '#667eea';
+                return (
+                    <div key={r.key} style={styles.rankRow}>
+                        <div style={styles.rankNo}>{i + 1}</div>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={styles.rankTop}>
+                                <span style={styles.rankName}>{r.name}</span>
+                                <span style={styles.rankVal}>{valueOf ? valueOf(r, by) : r.value}</span>
+                            </div>
+                            <div style={styles.barTrack}><div style={{ ...styles.barFill, background: color, width: `${Math.max(3, (r.m[by] / max) * 100)}%` }} /></div>
+                            {r.sub && <div style={styles.rankSub}>{r.sub}</div>}
                         </div>
-                        <div style={styles.barTrack}><div style={{ ...styles.barFill, width: `${Math.max(3, (r.bar / max) * 100)}%` }} /></div>
-                        {r.sub && <div style={styles.rankSub}>{r.sub}</div>}
                     </div>
+                );
+            })}
+            {rows.length > limit && (
+                <button onClick={() => setAll(!all)} style={styles.showAll}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button>
+            )}
+            {anyTone && legend && (
+                <div style={styles.legend}>
+                    <span><i style={{ ...styles.legDot, background: TONE.good }} />Good</span>
+                    <span><i style={{ ...styles.legDot, background: TONE.watch }} />Watch</span>
+                    <span><i style={{ ...styles.legDot, background: TONE.bad }} />Act on it</span>
+                    <span style={{ flexBasis: '100%' }}>{legend}</span>
                 </div>
-            ))}
+            )}
         </div>
+    );
+};
+
+// Day-by-day table. Click a heading to sort; click again to reverse.
+// cols: [{ key, label, fmt, tone?(row) }]
+const DayTable = ({ data, cols }) => {
+    const [by, setBy] = useState('day');
+    const [dir, setDir] = useState('desc');
+    const sign = dir === 'desc' ? -1 : 1;
+    const rows = [...data].sort((a, b) => sign * (a[by] > b[by] ? 1 : a[by] < b[by] ? -1 : 0));
+    const head = (key, label) => (
+        <th key={key} style={{ ...styles.th, cursor: 'pointer' }} aria-sort={by === key ? (dir === 'desc' ? 'descending' : 'ascending') : 'none'}
+            onClick={() => { if (by === key) setDir(dir === 'desc' ? 'asc' : 'desc'); else { setBy(key); setDir('desc'); } }}>
+            {label}{by === key ? (dir === 'desc' ? ' ↓' : ' ↑') : ''}
+        </th>
+    );
+    return (
+        <div style={{ maxHeight: 380, overflow: 'auto' }}>
+            <table style={styles.table}>
+                <thead><tr>{head('day', 'Date')}{cols.map((c) => head(c.key, c.label))}</tr></thead>
+                <tbody>
+                    {rows.map((r) => (
+                        <tr key={r.day}>
+                            <td style={styles.td}>{shortDay(String(r.day).slice(0, 10))}</td>
+                            {cols.map((c) => {
+                                const t = c.tone ? c.tone(r) : null;
+                                return <td key={c.key} style={{ ...styles.td, ...(t ? { color: TONE[t], fontWeight: 700 } : null) }}>{c.fmt(r[c.key])}</td>;
+                            })}
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </div>
+    );
+};
+
+// One card, two views of the same days: a chart, or a sortable table.
+const DailyCard = ({ title, hint, data, value, tip, cols, note }) => {
+    const [view, setView] = useState('Chart');
+    return (
+        <Card>
+            <div style={styles.cardHead}>
+                <div>
+                    <div style={styles.cardTitle}>{title}</div>
+                    <div style={{ ...styles.cardHint, marginBottom: 0 }}>{hint}</div>
+                </div>
+                <div style={styles.toggle}>
+                    {['Chart', 'Table'].map((v) => (
+                        <button key={v} onClick={() => setView(v)} aria-pressed={view === v} style={{ ...styles.toggleBtn, ...(view === v ? styles.toggleOn : null) }}>{v}</button>
+                    ))}
+                </div>
+            </div>
+            <div style={{ marginTop: 12 }}>
+                {view === 'Chart'
+                    ? <Columns data={data} label={(x) => shortDay(x.day)} value={value} tip={tip} />
+                    : <DayTable data={data} cols={cols} />}
+            </div>
+            {view === 'Table' && note && <div style={styles.footNote}>{note}</div>}
+        </Card>
     );
 };
 
@@ -101,7 +206,7 @@ const Columns = ({ data, label, value, tip, height = 150, color = '#667eea' }) =
                             <title>{tip(d)}</title>
                         </rect>
                         {i % every === 0 && (
-                            <text x={i * bw + bw / 2} y={H + 15} textAnchor="middle" fontSize="11" fill="#8e9eab">{label(d)}</text>
+                            <text x={i * bw + bw / 2 > W - 24 ? W : i * bw + bw / 2} y={H + 15} textAnchor={i * bw + bw / 2 > W - 24 ? 'end' : 'middle'} fontSize="11" fill="#8e9eab">{label(d)}</text>
                         )}
                     </g>
                 );
@@ -165,28 +270,40 @@ const ProductReport = ({ d, go }) => {
                     sub={s.lost_count ? `${count(s.lost_count)} cancelled / returned` : 'none cancelled'} />
                 <Tile label="Average order" value={s.avg_order_value === null ? '–' : money(s.avg_order_value)} sub="on delivered orders" />
                 <Tile label="Still open" value={count(s.open_count)} sub={`${money(s.open_value)} in progress`} tone={s.open_count ? '#e65100' : undefined} />
+                <Tile label="Cancelled / returned" value={count(s.lost_count)}
+                    sub={s.lost_rate !== null && s.orders_total >= d.thresholds.compare ? `${s.lost_rate}% of orders` : 'rate shows after 10 orders'}
+                    tone={s.orders_total >= d.thresholds.compare ? toneColor(RULES.lost(s.lost_rate)) : undefined} />
             </div>
 
             {dailyData.length > 1 && (
-                <Card title="Orders per day" hint="Cancelled and returned orders are not counted.">
-                    <Columns data={dailyData} label={(x) => shortDay(x.day)} value={(x) => x.orders}
-                        tip={(x) => `${shortDay(x.day)}: ${x.orders} order${x.orders === 1 ? '' : 's'}, ${money(x.sales)} delivered`} />
-                </Card>
+                <DailyCard title="Orders per day" hint="The chart does not count cancelled or returned orders. The table shows them in their own column."
+                    data={dailyData} value={(x) => x.orders}
+                    tip={(x) => `${shortDay(x.day)}: ${x.orders} order${x.orders === 1 ? '' : 's'}, ${money(x.sales)} delivered`}
+                    cols={[
+                        { key: 'orders', label: 'Orders', fmt: count },
+                        { key: 'cancelled', label: 'Cancelled', fmt: count, tone: (r) => RULES.dayCancelled(r.orders, r.cancelled) },
+                        { key: 'sales', label: 'Sales (delivered)', fmt: money },
+                    ]}
+                    note="Cancelled turns amber when over 10% of that day's orders were cancelled or returned, red over 20% (days with at least 3 orders)." />
             )}
 
             <div style={styles.twoCol}>
-                <Card title="Best-selling products" hint="By order value, from orders that were not cancelled.">
+                <Card title="Best-selling products" hint="From orders that were not cancelled. Your top 50 products.">
                     <RankList empty="No products sold in this period."
+                        sorts={[{ key: 'revenue', label: 'Sales value' }, { key: 'units', label: 'Units sold' }, { key: 'orders', label: 'Number of orders' }]}
+                        valueOf={(r, by) => (by === 'units' ? `${count(r.m.units)} sold` : by === 'orders' ? `${count(r.m.orders)} order${r.m.orders === 1 ? '' : 's'}` : money(r.m.revenue))}
                         rows={d.top_products.map((p) => ({
-                            key: p.id, name: p.name || 'Product', value: money(p.revenue), bar: p.revenue,
-                            sub: `${count(p.units)} sold · in ${count(p.orders)} order${p.orders === 1 ? '' : 's'}`,
+                            key: p.id, name: p.name || 'Product', m: { revenue: p.revenue, units: p.units, orders: p.orders },
+                            sub: `${money(p.revenue)} · ${count(p.units)} sold · in ${count(p.orders)} order${p.orders === 1 ? '' : 's'}`,
                         }))} />
                 </Card>
                 <Card title="Where your orders go" hint="Delivery pincode of orders that were not cancelled.">
                     <RankList empty="No delivery addresses in this period."
+                        sorts={[{ key: 'orders', label: 'Number of orders' }, { key: 'value', label: 'Order value' }]}
+                        valueOf={(r, by) => (by === 'value' ? money(r.m.value) : `${count(r.m.orders)} order${r.m.orders === 1 ? '' : 's'}`)}
                         rows={d.areas.pincodes.map((a) => ({
-                            key: a.pincode, name: `${a.pincode}${a.city ? ' · ' + a.city : ''}`, value: `${count(a.orders)} order${a.orders === 1 ? '' : 's'}`, bar: a.orders,
-                            sub: money(a.value),
+                            key: a.pincode, name: `${a.pincode}${a.city ? ' · ' + a.city : ''}`, m: { orders: a.orders, value: a.value },
+                            sub: `${count(a.orders)} order${a.orders === 1 ? '' : 's'} · ${money(a.value)}`,
                         }))} />
                     {d.areas.orders_without_address > 0 && (
                         <div style={styles.footNote}>{count(d.areas.orders_without_address)} order{d.areas.orders_without_address === 1 ? ' has' : 's have'} no delivery address (dine-in, walk-in or pickup), so they are not in this list.</div>
@@ -204,8 +321,9 @@ const ProductReport = ({ d, go }) => {
                 </Card>
                 <Card title="Delivery speed" hint="From order to delivered.">
                     {d.delivery_speed
-                        ? <div><div style={styles.bigNum}>{d.delivery_speed.median_hours < 48 ? `${d.delivery_speed.median_hours} hrs` : `${Math.round(d.delivery_speed.median_hours / 24 * 10) / 10} days`}</div>
-                            <div style={styles.tileSub}>typical (median) across {count(d.delivery_speed.delivered_orders)} delivered order{d.delivery_speed.delivered_orders === 1 ? '' : 's'}</div></div>
+                        ? <div><div style={{ ...styles.bigNum, color: toneColor(RULES.speedHrs(d.delivery_speed.median_hours)) || '#1a1a2e' }}>{d.delivery_speed.median_hours < 48 ? `${d.delivery_speed.median_hours} hrs` : `${Math.round(d.delivery_speed.median_hours / 24 * 10) / 10} days`}</div>
+                            <div style={styles.tileSub}>typical (median) across {count(d.delivery_speed.delivered_orders)} delivered order{d.delivery_speed.delivered_orders === 1 ? '' : 's'}</div>
+                            <div style={{ ...styles.footNote, marginTop: 6 }}>Green under 1 day, amber up to 3 days, red slower.</div></div>
                         : <div style={styles.empty}>No delivery times recorded in this period.</div>}
                 </Card>
             </div>
@@ -244,29 +362,46 @@ const ServiceReport = ({ d, go }) => {
                 <Tile label="Bookings" value={count(s.bookings_total)} delta={bk} sub={`${count(s.open)} still open`} />
                 <Tile label="Average per booking" value={s.avg_per_booking === null ? '–' : money(s.avg_per_booking)} sub="on completed bookings" />
                 <Tile label="No-shows" value={count(s.no_show)}
-                    sub={s.no_show_rate === null ? 'rate shows after 10 finished bookings' : `${s.no_show_rate}% of finished bookings`} tone={s.no_show ? '#c62828' : undefined} />
+                    sub={s.no_show_rate === null ? 'rate shows after 10 finished bookings' : `${s.no_show_rate}% of finished bookings`}
+                    tone={toneColor(RULES.noShow(s.no_show_rate))} />
+                <Tile label="Cancelled" value={count(s.cancelled)}
+                    sub={s.cancel_rate === null ? 'rate shows after 10 finished bookings' : `${s.cancel_rate}% of finished bookings`}
+                    tone={toneColor(RULES.cancel(s.cancel_rate))} />
             </div>
 
             {d.daily.length > 1 && (
-                <Card title="Bookings per day" hint="Counted on the booking date. Cancelled bookings are not included.">
-                    <Columns data={d.daily} label={(x) => shortDay(x.day)} value={(x) => x.bookings}
-                        tip={(x) => `${shortDay(x.day)}: ${x.bookings} booking${x.bookings === 1 ? '' : 's'}, ${money(x.revenue)} completed`} />
-                </Card>
+                <DailyCard title="Bookings per day" hint="Counted on the booking date. The chart leaves out cancelled bookings; the table shows them."
+                    data={d.daily} value={(x) => x.bookings}
+                    tip={(x) => `${shortDay(x.day)}: ${x.bookings} booking${x.bookings === 1 ? '' : 's'}, ${money(x.revenue)} completed`}
+                    cols={[
+                        { key: 'bookings', label: 'Bookings', fmt: count },
+                        { key: 'completed', label: 'Completed', fmt: count },
+                        { key: 'cancelled', label: 'Cancelled', fmt: count, tone: (r) => RULES.dayCancelled(r.bookings, r.cancelled) },
+                        { key: 'no_show', label: 'No-show', fmt: count, tone: (r) => RULES.dayCancelled(r.bookings, r.no_show) },
+                        { key: 'revenue', label: 'Revenue', fmt: money },
+                    ]}
+                    note="Cancelled and No-show turn amber when over 10% of that day's bookings, red over 20% (days with at least 3 bookings)." />
             )}
 
             <div style={styles.twoCol}>
                 <Card title="Most booked services" hint="Cancelled bookings are not counted.">
                     <RankList empty="No bookings in this period."
+                        sorts={[{ key: 'bookings', label: 'Bookings' }, { key: 'completed', label: 'Completed' }, { key: 'revenue', label: 'Revenue' }]}
+                        valueOf={(r, by) => (by === 'revenue' ? money(r.m.revenue) : by === 'completed' ? `${count(r.m.completed)} completed` : `${count(r.m.bookings)} booking${r.m.bookings === 1 ? '' : 's'}`)}
                         rows={d.top_services.map((p) => ({
-                            key: p.id, name: p.name, value: `${count(p.bookings)} booking${p.bookings === 1 ? '' : 's'}`, bar: p.bookings,
-                            sub: `${count(p.completed)} completed · ${money(p.revenue)}`,
+                            key: p.id, name: p.name, m: { bookings: p.bookings, completed: p.completed, revenue: p.revenue },
+                            sub: `${count(p.bookings)} booked · ${count(p.completed)} completed · ${money(p.revenue)}`,
                         }))} />
                 </Card>
                 <Card title="Your team" hint="Bookings per person. Cancelled bookings are not counted.">
                     <RankList empty="No bookings in this period."
+                        sorts={[{ key: 'bookings', label: 'Bookings' }, { key: 'completed', label: 'Completed' }, { key: 'revenue', label: 'Revenue' }, { key: 'no_show', label: 'No-shows' }]}
+                        valueOf={(r, by) => (by === 'revenue' ? money(r.m.revenue) : by === 'completed' ? `${count(r.m.completed)} completed` : by === 'no_show' ? `${count(r.m.no_show)} no-show${r.m.no_show === 1 ? '' : 's'}` : `${count(r.m.bookings)} booking${r.m.bookings === 1 ? '' : 's'}`)}
+                        legend="Colour shows each person's no-show share: green up to 5%, amber up to 15%, red above. Needs at least 5 bookings, otherwise the bar stays blue."
                         rows={d.staff.map((p) => ({
-                            key: `${p.id}-${p.name}`, name: p.name, value: money(p.revenue), bar: p.bookings,
-                            sub: `${count(p.bookings)} booking${p.bookings === 1 ? '' : 's'} · ${count(p.completed)} completed${p.no_show ? ` · ${p.no_show} no-show` : ''}`,
+                            key: `${p.id}-${p.name}`, name: p.name, tone: RULES.staffNoShow(p.bookings, p.no_show),
+                            m: { bookings: p.bookings, completed: p.completed, revenue: p.revenue, no_show: p.no_show },
+                            sub: `${count(p.bookings)} booking${p.bookings === 1 ? '' : 's'} · ${count(p.completed)} completed · ${money(p.revenue)}${p.no_show ? ` · ${p.no_show} no-show` : ''}`,
                         }))} />
                 </Card>
             </div>
@@ -427,7 +562,7 @@ const styles = {
     customRow: { display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap', marginBottom: 14 },
     dateLabel: { fontSize: 13, color: '#4a5568', display: 'flex', alignItems: 'center', gap: 6 },
     date: { padding: '8px 10px', border: '1px solid #dfe3ea', borderRadius: 8, fontSize: 14, background: '#fff' },
-    tiles: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 14, marginBottom: 18 },
+    tiles: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))', gap: 14, marginBottom: 18 },
     tile: { background: '#fff', borderRadius: 16, padding: '18px 20px', boxShadow: '0 2px 12px rgba(0,0,0,0.06)' },
     tileLabel: { fontSize: 13, color: '#8e9eab', fontWeight: 600 },
     tileValue: { fontSize: 28, fontWeight: 800, margin: '6px 0 2px' },
@@ -454,6 +589,20 @@ const styles = {
     bigNum: { fontSize: 30, fontWeight: 800, color: '#1a1a2e' },
     empty: { color: '#8e9eab', fontSize: 13.5, padding: '6px 0', lineHeight: 1.5 },
     footNote: { fontSize: 12, color: '#8e9eab', marginTop: 10, lineHeight: 1.5 },
+    cardHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' },
+    toggle: { display: 'inline-flex', border: '1px solid #dfe3ea', borderRadius: 8, overflow: 'hidden', flexShrink: 0 },
+    toggleBtn: { padding: '6px 14px', border: 'none', background: '#fff', fontSize: 13, fontWeight: 600, color: '#4a5568', cursor: 'pointer' },
+    toggleOn: { background: '#1a1a2e', color: '#fff' },
+    sortBar: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 },
+    sortLabel: { fontSize: 12.5, color: '#8e9eab', fontWeight: 600 },
+    sortSelect: { padding: '6px 8px', border: '1px solid #dfe3ea', borderRadius: 8, fontSize: 13, background: '#fff', color: '#1a1a2e' },
+    sortDir: { padding: '6px 10px', border: '1px solid #dfe3ea', borderRadius: 8, fontSize: 13, background: '#fff', color: '#1a1a2e', fontWeight: 600, cursor: 'pointer' },
+    showAll: { marginTop: 10, padding: '7px 14px', border: '1px solid #dfe3ea', borderRadius: 8, background: '#fff', fontSize: 13, fontWeight: 600, color: '#4a5568', cursor: 'pointer' },
+    legend: { display: 'flex', flexWrap: 'wrap', gap: '4px 16px', fontSize: 12, color: '#8e9eab', marginTop: 12 },
+    legDot: { display: 'inline-block', width: 9, height: 9, borderRadius: 5, marginRight: 6 },
+    table: { width: '100%', borderCollapse: 'collapse', fontSize: 13.5 },
+    th: { textAlign: 'left', padding: '8px 10px', borderBottom: '2px solid #eef0f4', color: '#4a5568', fontWeight: 700, whiteSpace: 'nowrap', position: 'sticky', top: 0, background: '#fff', userSelect: 'none' },
+    td: { padding: '8px 10px', borderBottom: '1px solid #f1f3f6', whiteSpace: 'nowrap' },
     footer: { fontSize: 12, color: '#8e9eab', textAlign: 'center', padding: '6px 0 24px' },
 };
 
