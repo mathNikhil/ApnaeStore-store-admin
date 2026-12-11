@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Sidebar from '../components/Sidebar';
 import { storeAdminAPI } from '../services/api';
+import useStaffAccess from '../hooks/useStaffAccess';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5002';
 
@@ -42,6 +43,7 @@ const Staff = () => {
     const [companyLogin, setCompanyLogin] = useState(false);
     const [loginBusy, setLoginBusy] = useState(false);
     const isOwner = (localStorage.getItem('storeAdminRole') || 'owner') === 'owner';
+    const { canEdit } = useStaffAccess('staff');
 
     useEffect(() => {
         if (!isOwner) return;
@@ -321,7 +323,7 @@ const Staff = () => {
                         <h1 style={{ margin: 0 }}>👥 Staff</h1>
                         <p style={{ color: '#8e9eab', margin: '4px 0 0' }}>Manage service staff and their photos</p>
                     </div>
-                    <button style={s.addBtn} onClick={openAdd}>+ Add Staff</button>
+                    {canEdit && <button style={s.addBtn} onClick={openAdd}>+ Add Staff</button>}
                 </div>
 
                 {shownPw && (
@@ -440,15 +442,15 @@ const Staff = () => {
                                     </div>
 
                                     {/* Actions */}
-                                    <div style={s.cardActions}>
+                                    {canEdit && <div style={s.cardActions}>
                                         <button style={s.editBtn} onClick={() => openEdit(m)}>Edit</button>
-                                        <button style={s.accessBtn} onClick={() => openAccessModal(m)} title="Set portal access">🔑</button>
+                                        {isOwner && <button style={s.accessBtn} onClick={() => openAccessModal(m)} title="Set portal access">🔑</button>}
                                         <button
                                             style={m.is_active ? s.deactivateBtn : s.activateBtn}
                                             onClick={() => toggleActive(m)}>
                                             {m.is_active ? 'Deactivate' : 'Reactivate'}
                                         </button>
-                                    </div>
+                                    </div>}
                                 </div>
                             );
                         })}
