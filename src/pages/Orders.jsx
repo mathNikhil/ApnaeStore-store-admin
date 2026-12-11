@@ -336,6 +336,9 @@ const Orders = () => {
                         {order.customer_phone && order.customer_name && (
                             <span style={cardStyles.customerSub}>{order.customer_phone}</span>
                         )}
+                        {order.placed_by_staff_name && (
+                            <span style={{ display: 'inline-block', marginTop: 3, padding: '2px 7px', borderRadius: 10, background: '#fff3e0', color: '#e65100', fontSize: 10, fontWeight: 700 }}>🧑‍🍳 Staff: {order.placed_by_staff_name}</span>
+                        )}
                     </div>
                     {ot && (
                         <span style={{ ...cardStyles.typeBadge, background: ot.bg, color: ot.color }}>
@@ -595,6 +598,9 @@ const Orders = () => {
                                             <td style={styles.td}>
                                                 <div>{order.customer_name || order.customer_phone || '—'}</div>
                                                 <div style={{ fontSize: '12px', color: '#8e9eab' }}>{order.customer_email || order.customer_phone}</div>
+                                                {order.placed_by_staff_name && (
+                                                    <div><span style={{ display: 'inline-block', marginTop: 3, padding: '2px 7px', borderRadius: 10, background: '#fff3e0', color: '#e65100', fontSize: 10, fontWeight: 700 }}>🧑‍🍳 Staff: {order.placed_by_staff_name}</span></div>
+                                                )}
                                             </td>
                                             <td style={styles.td}>
                                                 {order.order_type ? (
