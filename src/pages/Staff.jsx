@@ -150,12 +150,17 @@ const Staff = () => {
     };
 
     const toggleActive = async (member) => {
+        if (member.is_active && !window.confirm(`Deactivate ${member.name}? They will not be able to sign in until you reactivate them.`)) return;
         try {
-            await fetch(`${API_BASE}/api/store/${storeId()}/admin/staff/${member.id}`, {
+            const r = await fetch(`${API_BASE}/api/store/${storeId()}/admin/staff/${member.id}`, {
                 method: 'PATCH',
                 headers: authHeaders(),
                 body: JSON.stringify({ is_active: !member.is_active }),
             });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok || !d.success) alert(d.error || 'Could not change this staff member');
+            else setSavedMsg(`${member.name} is now ${d.data && d.data.is_active ? 'active' : 'deactivated'}`);
+            setTimeout(() => setSavedMsg(''), 5000);
             fetchStaff();
         } catch (e) { console.error(e); }
     };
