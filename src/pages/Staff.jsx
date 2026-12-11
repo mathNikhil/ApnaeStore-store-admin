@@ -64,6 +64,17 @@ const Staff = () => {
     const [accessSaving, setAccessSaving] = useState(false);
     const [accessError, setAccessError] = useState('');
     const [savedMsg, setSavedMsg] = useState('');
+    const [shownPw, setShownPw] = useState(null); // { name, email, password } shown once after save
+
+    const generatePassword = () => {
+        const L = 'abcdefghjkmnpqrstuvwxyz', U = 'ABCDEFGHJKMNPQRSTUVWXYZ', D = '23456789';
+        const pick = (set) => set[crypto.getRandomValues(new Uint32Array(1))[0] % set.length];
+        const chars = [pick(U), pick(L), pick(D), pick(D)];
+        const all = L + U + D;
+        while (chars.length < 10) chars.push(pick(all));
+        for (let i = chars.length - 1; i > 0; i--) { const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1); [chars[i], chars[j]] = [chars[j], chars[i]]; }
+        setAccessPassword(chars.join(''));
+    };
 
     const token = () => localStorage.getItem('storeAdminToken');
     const storeId = () => localStorage.getItem('currentStoreId');
@@ -267,6 +278,7 @@ const Staff = () => {
                 setAccessError('The server did not keep the company email. The backend may be out of date. Nothing was saved.');
                 return;
             }
+            if (accessPassword) setShownPw({ name: accessModal.member.name, email: d.data.login_email, password: accessPassword });
             setSavedMsg(`Saved: ${accessModal.member.name}${d.data.login_email ? ' · ' + d.data.login_email : ''}${d.data.has_password ? ' · password set' : ''}`);
             setTimeout(() => setSavedMsg(''), 6000);
             closeAccessModal();
@@ -307,6 +319,14 @@ const Staff = () => {
                     <button style={s.addBtn} onClick={openAdd}>+ Add Staff</button>
                 </div>
 
+                {shownPw && (
+                    <div style={{ background: '#fff8e1', border: '1px solid #f5d27a', borderRadius: 8, padding: '12px 14px', marginBottom: 12, fontSize: 13 }}>
+                        <b>Password for {shownPw.name}</b> ({shownPw.email}): <code style={{ background: '#fff', padding: '2px 8px', borderRadius: 4, fontSize: 15, letterSpacing: 1 }}>{shownPw.password}</code>
+                        <button onClick={() => navigator.clipboard && navigator.clipboard.writeText(shownPw.password)} style={{ marginLeft: 10, padding: '4px 10px', cursor: 'pointer' }}>Copy</button>
+                        <button onClick={() => setShownPw(null)} style={{ marginLeft: 6, padding: '4px 10px', cursor: 'pointer' }}>Done</button>
+                        <div style={{ color: '#8a6d00', marginTop: 6, fontSize: 12 }}>Shown once. Send it to them now. It is stored scrambled and nobody can read it later, so if it is lost, set a new one.</div>
+                    </div>
+                )}
                 {savedMsg && <div style={{ background: '#e8f5ee', color: '#1a3a26', padding: '10px 14px', borderRadius: 8, marginBottom: 12, fontSize: 13, fontWeight: 600 }}>✓ {savedMsg}</div>}
                 {isOwner && (
                     <div style={{ background: '#fff', border: '1px solid #e8eaed', borderRadius: 12, padding: '14px 16px', marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -406,7 +426,11 @@ const Staff = () => {
                                                 <span>{permCount} page{permCount !== 1 ? 's' : ''} · {m.login_email || m.google_email}{m.outlet_name ? ` · ${m.outlet_name} only` : ''}</span>
                                             </div>
                                         ) : (
-                                            <div style={s.noAccessBadge}>No portal access</div>
+                                            <div style={s.noAccessBadge}>
+                                                {(m.login_email || m.google_email)
+                                                    ? `Login saved (${m.login_email || m.google_email}), but no pages chosen yet. Press 🔑 and pick pages.`
+                                                    : 'No portal access'}
+                                            </div>
                                         )}
                                     </div>
 
@@ -462,6 +486,7 @@ const Staff = () => {
                                         <label style={{ ...s.label, display: 'block', marginTop: 10 }}>
                                             {accessModal.member.has_password ? 'New password (leave empty to keep the current one)' : 'Password for this person'}
                                         </label>
+                                        <button type="button" onClick={generatePassword} style={{ float: 'right', marginTop: -22, fontSize: 12, padding: '2px 8px', cursor: 'pointer' }}>Generate</button>
                                         <input
                                             style={{ ...s.input, marginTop: 6, width: '100%', boxSizing: 'border-box' }}
                                             type="text" autoComplete="off" spellCheck={false}
@@ -472,7 +497,7 @@ const Staff = () => {
                                     </>
                                 )}
                                 <p style={{ margin: '5px 0 0', fontSize: 11, color: '#8e9eab' }}>
-                                    You set the password and tell it to the person. We keep only a scrambled copy, so nobody can read it back later, including you. Forgot it? Set a new one here. Setting a new password signs them out everywhere.
+                                    You set the password and tell it to the person. It is shown once right after you save. We keep only a scrambled copy, so it can't be read back later, including by you. Forgot it? Set a new one here. Setting a new password signs them out everywhere.
                                 </p>
                             </div>)}
 
