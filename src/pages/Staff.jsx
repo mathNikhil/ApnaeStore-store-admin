@@ -63,6 +63,7 @@ const Staff = () => {
     const [accessPerms, setAccessPerms] = useState({}); // { pageKey: 'view'|'edit'|null }
     const [accessSaving, setAccessSaving] = useState(false);
     const [accessError, setAccessError] = useState('');
+    const [savedMsg, setSavedMsg] = useState('');
 
     const token = () => localStorage.getItem('storeAdminToken');
     const storeId = () => localStorage.getItem('currentStoreId');
@@ -262,7 +263,14 @@ const Staff = () => {
                         outlet_name: d.data.outlet_name, has_password: d.data.has_password }
                     : m
             ));
+            if (accessLoginEmail.trim() && !d.data.login_email) {
+                setAccessError('The server did not keep the company email. The backend may be out of date. Nothing was saved.');
+                return;
+            }
+            setSavedMsg(`Saved: ${accessModal.member.name}${d.data.login_email ? ' · ' + d.data.login_email : ''}${d.data.has_password ? ' · password set' : ''}`);
+            setTimeout(() => setSavedMsg(''), 6000);
             closeAccessModal();
+            fetchStaff();
         } catch (e) {
             setAccessError(e.message || 'Network error');
         } finally {
@@ -299,6 +307,7 @@ const Staff = () => {
                     <button style={s.addBtn} onClick={openAdd}>+ Add Staff</button>
                 </div>
 
+                {savedMsg && <div style={{ background: '#e8f5ee', color: '#1a3a26', padding: '10px 14px', borderRadius: 8, marginBottom: 12, fontSize: 13, fontWeight: 600 }}>✓ {savedMsg}</div>}
                 {isOwner && (
                     <div style={{ background: '#fff', border: '1px solid #e8eaed', borderRadius: 12, padding: '14px 16px', marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                         <div style={{ maxWidth: 560 }}>
@@ -584,9 +593,9 @@ const Staff = () => {
                                 </div>
                             </div>
 
-                            {accessError && <p style={s.errTxt}>{accessError}</p>}
                         </div>
 
+                        {accessError && <p style={{ ...s.errTxt, margin: '0 20px 10px', fontWeight: 600 }}>{accessError}</p>}
                         <div style={s.modalFooter}>
                             {enabledCount === 0 && (
                                 <p style={{ fontSize: 12, color: '#e07b00', margin: 0, flex: 1 }}>
