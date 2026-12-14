@@ -11,9 +11,11 @@ const STATUS = {
     dispatched: ['Dispatched', '#1d4ed8', '#eff6ff'], delivered: ['Delivered', '#1d4ed8', '#eff6ff'], accepted: ['With customer', '#1d4ed8', '#eff6ff'],
     return_requested: ['Return requested', '#b45309', '#fffbeb'], return_in_transit: ['Return on the way', '#b45309', '#fffbeb'],
     returned: ['Returned', '#15803d', '#f0fdf4'], inspection: ['Inspection', '#7c3aed', '#f5f3ff'], closed: ['Closed', '#64748b', '#f1f5f9'],
+    refund_initiated: ['Refund to pay', '#b45309', '#fffbeb'], refund_paid: ['Refund paid', '#15803d', '#f0fdf4'],
 };
 const LEDGER = { advance: 'Advance', deposit: 'Security deposit', balance: 'Balance', late_fee: 'Late fee', damage: 'Damage charge', refund: 'Deposit refund' };
-const Chip = ({ s }) => { const [l, c, bg] = STATUS[s] || [s, '#334155', '#f1f5f9']; return <span style={{ background: bg, color: c, padding: '2px 10px', borderRadius: 12, fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap' }}>{l}</span>; };
+const Chip = ({ s, overdue }) => overdue ? <span style={{ background: '#fef2f2', color: '#b91c1c', padding: '2px 10px', borderRadius: 12, fontSize: 11, fontWeight: 700 }}>Overdue</span> : <Plain s={s} />;
+const Plain = ({ s }) => { const [l, c, bg] = STATUS[s] || [s, '#334155', '#f1f5f9']; return <span style={{ background: bg, color: c, padding: '2px 10px', borderRadius: 12, fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap' }}>{l}</span>; };
 const btn = (bg, color = '#fff') => ({ background: bg, color, border: 'none', borderRadius: 8, padding: '8px 14px', fontWeight: 600, fontSize: 13, cursor: 'pointer' });
 const card = { background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16 };
 const input = { padding: '8px 10px', border: '1px solid #cbd5e1', borderRadius: 8, fontSize: 13, boxSizing: 'border-box' };
@@ -21,10 +23,12 @@ const input = { padding: '8px 10px', border: '1px solid #cbd5e1', borderRadius: 
 function Detail({ storeId, id, onClose, onChanged }) {
     const [r, setR] = useState(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
     const [declining, setDeclining] = useState(false); const [reason, setReason] = useState('');
+    const [tracking, setTracking] = useState(''); const [waive, setWaive] = useState(false); const [dmg, setDmg] = useState(''); const [late, setLate] = useState(null); const [note, setNote] = useState(''); const [forceAsk, setForceAsk] = useState(false);
     const [recv, setRecv] = useState(null); const [method, setMethod] = useState('upi'); const [ref, setRef] = useState('');
     const load = useCallback(async () => { try { setR((await storeAdminAPI.getRental(storeId, id)).data); } catch (e) { setErr(e.message); } }, [storeId, id]);
     useEffect(() => { load(); }, [load]);
-    const act = async (fn) => { setBusy(true); setErr(''); try { await fn(); await load(); onChanged(); } catch (e) { setErr(e.message); } setBusy(false); };
+    const act = async (fn) => { setBusy(true); setErr(''); try { await fn(); await load(); onChanged(); } catch (e) { setErr(e.message); if (e.code === 'PAYMENT_PENDING' && r && r.status === 'confirmed') setForceAsk(true); } setBusy(false); };
+    const go = (action, body) => act(() => storeAdminAPI.rentalAction(storeId, id, action, body));
     if (!r) return <div style={{ ...card, marginTop: 16 }}>{err || 'Loading…'}</div>;
     const due = (r.ledger || []).filter(l => l.status === 'pending').reduce((a, l) => a + Number(l.amount), 0);
     return (
@@ -32,7 +36,7 @@ function Detail({ storeId, id, onClose, onChanged }) {
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                 <div><div style={{ fontWeight: 700, fontSize: 16 }}>{r.booking_no} · {r.product_name} × {r.quantity}</div>
                     <div style={{ color: '#64748b', fontSize: 13, marginTop: 2 }}>{r.customer_name || 'Customer'} · {r.customer_phone}</div></div>
-                <div style={{ textAlign: 'right' }}><Chip s={r.status} /><div><button onClick={onClose} style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', marginTop: 6 }}>Close</button></div></div>
+                <div style={{ textAlign: 'right' }}><Chip s={r.status} overdue={r.is_overdue} /><div><button onClick={onClose} style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', marginTop: 6 }}>Close</button></div></div>
             </div>
             <div style={{ marginTop: 12, fontSize: 14 }}>
                 <div>{when(r.requested_start)} to {when(r.requested_end)}</div>
@@ -56,6 +60,35 @@ function Detail({ storeId, id, onClose, onChanged }) {
                         <button style={btn('#e2e8f0', '#334155')} onClick={() => setDeclining(false)}>Back</button>
                     </div>
                 </div>)}
+            {r.is_overdue && <div style={{ marginTop: 10, background: '#fef2f2', color: '#b91c1c', padding: 8, borderRadius: 8, fontSize: 13 }}>Overdue for {r.late_days_so_far} day(s) so far. Late fee {money(r.late_fee_per_day * r.quantity)} per day.</div>}
+            {r.status === 'confirmed' && (<div style={{ marginTop: 14 }}>
+                <input style={{ ...input, width: 220 }} placeholder="Tracking / vehicle no. (optional)" value={tracking} onChange={e => setTracking(e.target.value)} />{' '}
+                <button disabled={busy} style={btn('#006d2f')} onClick={() => go('dispatch', { tracking })}>Dispatch</button>
+                {forceAsk && <div style={{ marginTop: 8, fontSize: 13, color: '#b45309' }}>Advance or deposit is not marked received yet. <button style={btn('#b45309')} onClick={() => go('dispatch', { tracking, force: true })}>Dispatch anyway</button></div>}
+            </div>)}
+            {r.status === 'dispatched' && <div style={{ marginTop: 14 }}><button disabled={busy} style={btn('#006d2f')} onClick={() => go('delivered')}>Mark delivered</button></div>}
+            {r.status === 'delivered' && <div style={{ marginTop: 14, fontSize: 13 }}>Waiting for the customer to confirm. It is accepted automatically if they do not. <button disabled={busy} style={btn('#fff', '#006d2f')} onClick={() => go('accept')}>Customer confirmed</button></div>}
+            {r.status === 'return_requested' && (<div style={{ marginTop: 14, fontSize: 13 }}>
+                <div>Return requested at {when(r.return_requested_at)} · by {r.return_mode}</div>
+                <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    {r.return_mode === 'courier' && <button disabled={busy} style={btn('#fff', '#1d4ed8')} onClick={() => go('return-transit', { tracking })}>Customer handed to courier</button>}
+                    <label><input type="checkbox" checked={waive} onChange={e => setWaive(e.target.checked)} /> Waive late fee (our pickup was late)</label>
+                    <button disabled={busy} style={btn('#006d2f')} onClick={() => go('returned', { waiveLate: waive })}>Item is back with us</button>
+                </div></div>)}
+            {r.status === 'return_in_transit' && <div style={{ marginTop: 14, fontSize: 13 }}>Courier: {r.tracking_back || 'no tracking given'}. <label><input type="checkbox" checked={waive} onChange={e => setWaive(e.target.checked)} /> Waive late fee</label> <button disabled={busy} style={btn('#006d2f')} onClick={() => go('returned', { waiveLate: waive })}>Item is back with us</button></div>}
+            {r.status === 'returned' && <div style={{ marginTop: 14 }}>Late fee so far: {money(r.late_fee_amount)} ({r.late_days} day). <button disabled={busy} style={btn('#7c3aed')} onClick={() => go('inspect')}>Start inspection</button></div>}
+            {r.status === 'inspection' && (<div style={{ marginTop: 14 }}>
+                <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>Finish inspection</div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <label style={{ fontSize: 13 }}>Late fee<br /><input style={{ ...input, width: 110 }} type="number" min="0" value={late == null ? r.late_fee_amount : late} onChange={e => setLate(e.target.value)} /></label>
+                    <label style={{ fontSize: 13 }}>Damage charge<br /><input style={{ ...input, width: 110 }} type="number" min="0" value={dmg} onChange={e => setDmg(e.target.value)} /></label>
+                    <label style={{ fontSize: 13, flex: 1, minWidth: 180 }}>Note (needed if damaged)<br /><input style={{ ...input, width: '100%' }} value={note} onChange={e => setNote(e.target.value)} /></label>
+                </div>
+                <div style={{ fontSize: 12, color: '#64748b', margin: '6px 0' }}>Both come off the deposit. The rest is refunded. If they are more than the deposit, the customer owes the difference.</div>
+                <button disabled={busy} style={btn('#006d2f')} onClick={() => go('settle', { damageAmount: Number(dmg) || 0, lateFeeAmount: late == null ? undefined : Number(late), note })}>Finish and calculate refund</button>
+            </div>)}
+            {r.status === 'refund_initiated' && <div style={{ marginTop: 14 }}><button disabled={busy} style={btn('#006d2f')} onClick={() => go('refund-paid', { method: 'upi' })}>Refund has been paid</button></div>}
+            {r.status === 'refund_paid' && <div style={{ marginTop: 14, fontSize: 13 }}>Closes by itself after a few days. <button disabled={busy} style={btn('#fff', '#334155')} onClick={() => go('close')}>Close now</button></div>}
             {(r.ledger || []).length > 0 && (
                 <div style={{ marginTop: 16 }}>
                     <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>Payments {due > 0 && <span style={{ color: '#b45309', fontWeight: 600 }}>· {money(due)} still to receive</span>}</div>
@@ -120,12 +153,13 @@ export default function Rentals() {
     const storeId = localStorage.getItem('currentStoreId');
     const [tab, setTab] = useState('requests'); const [filter, setFilter] = useState('pending');
     const [rows, setRows] = useState([]); const [meta, setMeta] = useState(null); const [open, setOpen] = useState(null); const [err, setErr] = useState('');
+    const GROUPS = { out: ['dispatched', 'delivered', 'accepted', 'return_requested', 'return_in_transit'], back: ['returned', 'inspection', 'refund_initiated', 'refund_paid'] };
     const load = useCallback(async () => {
-        try { setErr(''); const q = filter === 'all' ? {} : { status: filter }; setRows((await storeAdminAPI.getRentals(storeId, q)).data || []); } catch (e) { setErr(e.message); }
+        try { setErr(''); const server = ['pending', 'confirmed'].includes(filter); const q = server ? { status: filter } : {}; let list = (await storeAdminAPI.getRentals(storeId, q)).data || []; if (GROUPS[filter]) list = list.filter(x => GROUPS[filter].includes(x.status)); if (filter === 'overdue') list = list.filter(x => x.is_overdue); setRows(list); } catch (e) { setErr(e.message); }
     }, [storeId, filter]);
     useEffect(() => { load(); }, [load]);
     useEffect(() => { storeAdminAPI.getRentalMeta(storeId).then(r => setMeta(r.data)).catch(() => setMeta({ enabled: false, products: [] })); }, [storeId]);
-    const filters = [['pending', 'Waiting for you'], ['confirmed', 'Confirmed'], ['all', 'All']];
+    const filters = [['pending', 'Waiting for you'], ['confirmed', 'To dispatch'], ['out', 'Out with customers'], ['overdue', 'Overdue'], ['back', 'Back / refund'], ['all', 'All']];
     return (
         <div style={{ display: 'flex', minHeight: '100vh', background: '#f8fafc', fontFamily: 'Inter, sans-serif' }}>
             <Sidebar />
@@ -140,11 +174,11 @@ export default function Rentals() {
                         {filters.map(([k, l]) => <button key={k} onClick={() => { setFilter(k); setOpen(null); }} style={{ ...btn(filter === k ? '#0f172a' : '#fff', filter === k ? '#fff' : '#334155'), border: '1px solid #cbd5e1' }}>{l}</button>)}
                     </div>
                     {err && <div style={{ color: '#b91c1c', fontSize: 13 }} role="alert">{err}</div>}
-                    {rows.length === 0 && !err && <div style={{ ...card, color: '#64748b' }}>{filter === 'pending' ? 'Nothing waiting for you.' : 'No rentals here yet.'}</div>}
+                    {rows.length === 0 && !err && <div style={{ ...card, color: '#64748b' }}>{filter === 'pending' ? 'Nothing waiting for you.' : 'Nothing here.'}</div>}
                     {rows.map(r => (
                         <div key={r.id} onClick={() => setOpen(r.id)} style={{ ...card, marginBottom: 8, cursor: 'pointer', borderColor: open === r.id ? '#006d2f' : '#e2e8f0' }} data-testid="rental-row">
                             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                                <div style={{ fontWeight: 600 }}>{r.booking_no} · {r.product_name} × {r.quantity}</div><Chip s={r.status} />
+                                <div style={{ fontWeight: 600 }}>{r.booking_no} · {r.product_name} × {r.quantity}</div><Chip s={r.status} overdue={r.is_overdue} />
                             </div>
                             <div style={{ color: '#64748b', fontSize: 13, marginTop: 4 }}>{r.customer_name || r.customer_phone} · {when(r.requested_start)} to {when(r.requested_end)} · {money(r.rental_amount)}</div>
                         </div>))}
