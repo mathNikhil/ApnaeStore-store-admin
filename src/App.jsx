@@ -17,6 +17,7 @@ import Inventory from './pages/Inventory';
 import ReturnDetail from './pages/ReturnDetail';
 import Coupons from './pages/Coupons';
 import Appointments from './pages/Appointments';
+import Rentals from './pages/Rentals';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5002';
 
@@ -174,6 +175,7 @@ const getStaffRedirect = (pageKey) => {
                 <Route path="/returns/:id" element={isAuthenticated ? (getStaffRedirect('returns') ? <Navigate to={getStaffRedirect('returns')} /> : <ReturnDetail />) : <Navigate to={`/login${window.location.search}`} />} />
                 <Route path="/inventory" element={isAuthenticated ? (getStaffRedirect('inventory') ? <Navigate to={getStaffRedirect('inventory')} /> : <Inventory />) : <Navigate to={`/login${window.location.search}`} />} />
                 <Route path="/coupons" element={isAuthenticated ? (getStaffRedirect('coupons') ? <Navigate to={getStaffRedirect('coupons')} /> : <Coupons />) : <Navigate to={`/login${window.location.search}`} />} />
+                <Route path="/rentals" element={isAuthenticated ? (getStaffRedirect('orders') ? <Navigate to={getStaffRedirect('orders')} /> : <Rentals />) : <Navigate to={`/login${window.location.search}`} />} />
                 <Route path="/appointments" element={isAuthenticated ? (getStaffRedirect('appointments') ? <Navigate to={getStaffRedirect('appointments')} /> : <Appointments />) : <Navigate to={`/login${window.location.search}`} />} />
                 <Route path="*" element={<Navigate to="/dashboard" />} />
             </Routes>

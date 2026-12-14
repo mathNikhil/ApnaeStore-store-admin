@@ -51,6 +51,8 @@ const Sidebar = ({ onToggle }) => {
     const location = useLocation();
     const storeName = localStorage.getItem('currentStoreName');
     const [pendingCount, setPendingCount] = useState(null);
+    const [rentalsOn, setRentalsOn] = useState(false);
+    useEffect(() => { const id = localStorage.getItem('currentStoreId'); if (id) storeAdminAPI.getRentalMeta(id).then(r => setRentalsOn(!!(r.data && r.data.isRental))).catch(() => {}); }, []);
 
     const [pwOpen, setPwOpen] = useState(false);
     const [pwCur, setPwCur] = useState('');
@@ -146,15 +148,16 @@ const Sidebar = ({ onToggle }) => {
         { path: '/returns',      key: 'returns',      icon: '↩️', label: 'Returns' },
         { path: '/coupons',      key: 'coupons',      icon: '🏷️', label: 'Coupons & Promos' },
         { path: '/appointments', key: 'appointments', icon: '📅', label: 'Appointments' },
+        ...(rentalsOn ? [{ path: '/rentals', key: 'rentals', perm: 'orders', icon: '🛏️', label: 'Rentals' }] : []),
     ];
     // Staff see only their allowed pages; owners see everything
     const navItems = permMap
         ? allNavItems
-            .filter(item => permMap[item.key])
+            .filter(item => permMap[item.perm || item.key])
             .map(item => ({
                 ...item,
                 // Show a lock icon for view-only pages so staff knows they can't edit
-                label: item.label + (permMap[item.key] === 'view' ? ' 👁' : ''),
+                label: item.label + (permMap[item.perm || item.key] === 'view' ? ' 👁' : ''),
             }))
         : allNavItems;
 

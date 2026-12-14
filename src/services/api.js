@@ -80,6 +80,17 @@ export const storeAdminAPI = {
     getOrderStats: (storeId) =>
         apiRequest(`/api/store/${storeId}/admin/orders/stats`),
 
+    // Rentals
+    getRentalMeta: (storeId) => apiRequest(`/api/store/${storeId}/admin/rentals/meta`),
+    getRentals: (storeId, params = {}) => apiRequest(`/api/store/${storeId}/admin/rentals?${new URLSearchParams(params).toString()}`),
+    getRental: (storeId, id) => apiRequest(`/api/store/${storeId}/admin/rentals/${id}`),
+    confirmRental: (storeId, id) => apiRequest(`/api/store/${storeId}/admin/rentals/${id}/confirm`, 'POST', {}),
+    declineRental: (storeId, id, reason) => apiRequest(`/api/store/${storeId}/admin/rentals/${id}/decline`, 'POST', { reason }),
+    receiveRentalLedger: (storeId, id, ledgerId, body) => apiRequest(`/api/store/${storeId}/admin/rentals/${id}/ledger/${ledgerId}/received`, 'POST', body),
+    getRentalUnits: (storeId) => apiRequest(`/api/store/${storeId}/admin/rentals/units`),
+    addRentalUnits: (storeId, body) => apiRequest(`/api/store/${storeId}/admin/rentals/units`, 'POST', body),
+    setRentalUnitActive: (storeId, unitId, active) => apiRequest(`/api/store/${storeId}/admin/rentals/units/${unitId}`, 'PATCH', { active }),
+
     // Appointments
     getAppointments: (storeId, date) =>
         apiRequest(`/api/store/${storeId}/admin/appointments?date=${date}`),
