@@ -51,8 +51,18 @@ const Sidebar = ({ onToggle }) => {
     const location = useLocation();
     const storeName = localStorage.getItem('currentStoreName');
     const [pendingCount, setPendingCount] = useState(null);
-    const [rentalsOn, setRentalsOn] = useState(false);
-    useEffect(() => { const id = localStorage.getItem('currentStoreId'); if (id) storeAdminAPI.getRentalMeta(id).then(r => setRentalsOn(!!(r.data && r.data.isRental))).catch(() => {}); }, []);
+    // Which pages apply depends on the store type. The last answer is remembered so the menu does not jump on each page.
+    const [caps, setCaps] = useState(() => {
+        try { return JSON.parse(localStorage.getItem('storeCaps_' + localStorage.getItem('currentStoreId')) || 'null'); } catch (e) { return null; }
+    });
+    useEffect(() => {
+        const id = localStorage.getItem('currentStoreId');
+        if (!id) return;
+        storeAdminAPI.getStoreInfo(id).then(r => {
+            const c = r.data && r.data.capabilities;
+            if (c) { setCaps(c); try { localStorage.setItem('storeCaps_' + id, JSON.stringify(c)); } catch (e) { /* private mode */ } }
+        }).catch(() => {});
+    }, []);
 
     const [pwOpen, setPwOpen] = useState(false);
     const [pwCur, setPwCur] = useState('');
@@ -147,9 +157,9 @@ const Sidebar = ({ onToggle }) => {
         { path: '/staff',        key: 'staff',        icon: '👥', label: 'Staff' },
         { path: '/returns',      key: 'returns',      icon: '↩️', label: 'Returns' },
         { path: '/coupons',      key: 'coupons',      icon: '🏷️', label: 'Coupons & Promos' },
-        { path: '/appointments', key: 'appointments', icon: '📅', label: 'Appointments' },
-        ...(rentalsOn ? [{ path: '/rentals', key: 'rentals', perm: 'orders', icon: '🛏️', label: 'Rentals' }] : []),
-    ];
+        { path: '/appointments', key: 'appointments', icon: '📅', label: 'Appointments', needs: 'booking' },
+        { path: '/rentals', key: 'rentals', perm: 'orders', icon: '🛏️', label: 'Rentals', needs: 'rent' },
+    ].filter(item => !item.needs || (caps && caps[item.needs]));  // unknown yet or not for this store type: hidden
     // Staff see only their allowed pages; owners see everything
     const navItems = permMap
         ? allNavItems

@@ -80,6 +80,8 @@ export const storeAdminAPI = {
     getOrderStats: (storeId) =>
         apiRequest(`/api/store/${storeId}/admin/orders/stats`),
 
+    getStoreInfo: (storeId) => apiRequest(`/api/store/${storeId}/admin/store-info`),
+
     // Rentals
     getRentalMeta: (storeId) => apiRequest(`/api/store/${storeId}/admin/rentals/meta`),
     getRentals: (storeId, params = {}) => apiRequest(`/api/store/${storeId}/admin/rentals?${new URLSearchParams(params).toString()}`),
