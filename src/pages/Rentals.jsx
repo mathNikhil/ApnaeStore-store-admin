@@ -63,10 +63,11 @@ function Detail({ storeId, id, onClose, onChanged }) {
             {r.is_overdue && <div style={{ marginTop: 10, background: '#fef2f2', color: '#b91c1c', padding: 8, borderRadius: 8, fontSize: 13 }}>Overdue for {r.late_days_so_far} day(s) so far. Late fee {money(r.late_fee_per_day * r.quantity)} per day.</div>}
             {r.status === 'confirmed' && (<div style={{ marginTop: 14 }}>
                 <input style={{ ...input, width: 220 }} placeholder="Tracking / vehicle no. (optional)" value={tracking} onChange={e => setTracking(e.target.value)} />{' '}
-                <button disabled={busy} style={btn('#006d2f')} onClick={() => go('dispatch', { tracking })}>Dispatch</button>
+                <button disabled={busy} style={btn('#006d2f')} onClick={() => go('dispatch', { tracking })}>Dispatch</button>{' '}
+                <button disabled={busy} style={btn('#fff', '#006d2f')} title="Walk-in store: the customer collected it. The rental period starts now." onClick={() => go('delivered')}>Handed over (walk-in)</button>
                 {forceAsk && <div style={{ marginTop: 8, fontSize: 13, color: '#b45309' }}>Advance or deposit is not marked received yet. <button style={btn('#b45309')} onClick={() => go('dispatch', { tracking, force: true })}>Dispatch anyway</button></div>}
             </div>)}
-            {r.status === 'dispatched' && <div style={{ marginTop: 14 }}><button disabled={busy} style={btn('#006d2f')} onClick={() => go('delivered')}>Mark delivered</button></div>}
+            {r.status === 'dispatched' && <div style={{ marginTop: 14 }}><button disabled={busy} style={btn('#006d2f')} onClick={() => go('delivered')}>Mark delivered (rental period starts now)</button></div>}
             {r.status === 'delivered' && <div style={{ marginTop: 14, fontSize: 13 }}>Waiting for the customer to confirm. It is accepted automatically if they do not. <button disabled={busy} style={btn('#fff', '#006d2f')} onClick={() => go('accept')}>Customer confirmed</button></div>}
             {r.status === 'return_requested' && (<div style={{ marginTop: 14, fontSize: 13 }}>
                 <div>Return requested at {when(r.return_requested_at)} · by {r.return_mode}</div>
