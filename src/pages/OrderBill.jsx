@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { storeAdminAPI } from '../services/api';
+import { loadOrderRentals, rentalSummary } from './rentalBill';
 
 const OrderBill = () => {
     const { id } = useParams();
@@ -9,6 +10,7 @@ const OrderBill = () => {
     const [order, setOrder] = useState(null);
     const [storeInfo, setStoreInfo] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [rentals, setRentals] = useState([]);
 
     useEffect(() => {
         const token = localStorage.getItem('storeAdminToken');
@@ -21,7 +23,11 @@ const OrderBill = () => {
     const fetchData = async (storeId) => {
         try {
             const result = await storeAdminAPI.getOrder(storeId, id);
-            if (result.success) setOrder(result.data);
+            if (result.success) {
+                setOrder(result.data);
+                const tk = new URLSearchParams(location.search).get('t') || localStorage.getItem('storeAdminToken');
+                setRentals(await loadOrderRentals(import.meta.env.VITE_API_URL || 'https://api.aapnaestore.com', storeId, tk, result.data.id || id));
+            }
             try {
                 const urlParams = new URLSearchParams(location.search);
                 const hostname = window.location.hostname;
@@ -82,6 +88,7 @@ const OrderBill = () => {
     const invoiceNo  = `INV-${(order.order_id || order.id || '').slice(-10).toUpperCase()}`;
     const totalAmt   = Number(order.total_amount || 0);
     const taxAmt     = Number(order.tax_amount || 0);
+    const rs = rentalSummary(rentals, totalAmt);
 
     // Detect per-product HSN: if any item has hsnCode, per-product mode is active
     const hasPerItemHSN = items.some(i => i.hsnCode && String(i.hsnCode).trim() !== '');
@@ -215,7 +222,8 @@ const OrderBill = () => {
             <div class="divider"></div>
             ${Number(order.delivery_charge) > 0 ? `<div class="row"><span>Delivery</span><span>&#8377;${Number(order.delivery_charge).toFixed(2)}</span></div>` : ''}
             ${enableGST && itemsTaxTotal > 0 ? `<div class="row"><span>CGST</span><span>&#8377;${cgstAmt}</span></div><div class="row"><span>SGST</span><span>&#8377;${sgstAmt}</span></div>` : ''}
-            <div class="total-row"><span>TOTAL</span><span>&#8377;${totalAmt.toFixed(2)}</span></div>
+            <div class="total-row"><span>${rs ? 'BUY COST' : 'TOTAL'}</span><span>&#8377;${totalAmt.toFixed(2)}</span></div>
+            ${rs ? `<div class="divider"></div><div class="center" style="font-weight:bold;">RENTAL</div>${rs.rows.map(r => `<div>${esc(r.name)}</div><div class="row"><span>${esc(r.from)} to ${esc(r.to)} x${r.qty}</span><span>&#8377;${r.rent.toFixed(2)}</span></div>`).join('')}<div class="row"><span>Rent</span><span>&#8377;${rs.rent.toFixed(2)}</span></div>${rs.gst > 0 ? `<div class="row"><span>GST on rent</span><span>&#8377;${rs.gst.toFixed(2)}</span></div>` : ''}<div class="row" style="font-weight:bold;"><span>Pay at return</span><span>&#8377;${rs.rentTotal.toFixed(2)}</span></div><div class="divider"></div><div class="row"><span>Buy cost</span><span>&#8377;${rs.buy.toFixed(2)}</span></div><div class="row"><span>Deposit (refundable)</span><span>&#8377;${rs.deposit.toFixed(2)}</span></div><div class="total-row"><span>GRAND TOTAL (PAY TODAY)</span><span>&#8377;${rs.payToday.toFixed(2)}</span></div>` : ''}
             <div class="row" style="margin-top:2px;"><span>Payment:</span><span>${paymentLabel}</span></div>
             <div class="divider"></div>
             <div class="center" style="font-size:10px;margin-top:4px;">Thank you! Visit again.</div>
@@ -409,17 +417,34 @@ const OrderBill = () => {
                     {Number(order.discount_amount) > 0 && (
                         <div className="totals-row" style={{ color:'#e74c3c' }}><span>Discount</span><span>-₹{Number(order.discount_amount).toFixed(2)}</span></div>
                     )}
-                    <div className="grand"><span>TOTAL</span><span>₹{totalAmt.toFixed(2)}</span></div>
+                    <div className="grand"><span>{rs ? 'BUY COST' : 'TOTAL'}</span><span>₹{totalAmt.toFixed(2)}</span></div>
                 </div>
 
+                {rs && (
+                    <div style={{ marginTop:8 }} data-testid="a4-rental">
+                        <div style={{ fontSize:9, fontWeight:700, borderBottom:'1px solid #d1d5db', paddingBottom:2, marginBottom:3 }}>RENTAL (paid at return)</div>
+                        {rs.rows.map((r, i) => (
+                            <div className="totals-row" key={i} style={{ justifyContent:'space-between' }}><span>{r.name} · {r.from} to {r.to} · Qty {r.qty}</span><span>₹{r.rent.toFixed(2)}</span></div>
+                        ))}
+                        <div className="totals-row"><span>Rent</span><span>₹{rs.rent.toFixed(2)}</span></div>
+                        {rs.gst > 0 && <div className="totals-row"><span>GST on rent</span><span>₹{rs.gst.toFixed(2)}</span></div>}
+                        <div className="totals-row" style={{ fontWeight:700, color:'#111' }}><span>Pay at return</span><span>₹{rs.rentTotal.toFixed(2)}</span></div>
+                        <div style={{ borderTop:'1px dashed #d1d5db', marginTop:5, paddingTop:3 }}>
+                            <div className="totals-row"><span>Buy cost</span><span>₹{rs.buy.toFixed(2)}</span></div>
+                            <div className="totals-row"><span>Security deposit (refundable)</span><span>₹{rs.deposit.toFixed(2)}</span></div>
+                            <div className="grand" data-testid="a4-grand"><span>GRAND TOTAL (PAY TODAY)</span><span>₹{rs.payToday.toFixed(2)}</span></div>
+                        </div>
+                    </div>
+                )}
+
                 <div style={{ fontSize:'7.5px', color:'#556067', fontStyle:'italic', borderTop:'1px dashed #d1d5db', paddingTop:4, marginTop:5 }}>
-                    <strong>Amount in Words:</strong> {amountInWords(totalAmt)}
+                    <strong>Amount in Words:</strong> {amountInWords(rs ? rs.payToday : totalAmt)}
                 </div>
 
                 {/* UPI note */}
                 {order.payment_method === 'upi' && order.customer_upi_id && (
                     <div style={{ background:'#fff8e1', border:'1px solid #ffc107', borderRadius:6, padding:'6px 10px', fontSize:'7.5px', marginTop:8 }}>
-                        <strong>UPI Payment:</strong> {order.customer_upi_id} — verify ₹{totalAmt.toFixed(2)} received before dispatching.
+                        <strong>UPI Payment:</strong> {order.customer_upi_id} — verify ₹{(rs ? rs.payToday : totalAmt).toFixed(2)} received before dispatching.
                     </div>
                 )}
 

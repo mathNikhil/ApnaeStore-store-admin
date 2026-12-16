@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useLocation } from 'react-router-dom';
+import { loadOrderRentals, rentalSummary } from './rentalBill';
 
 const API = import.meta.env.VITE_API_URL || 'https://api.aapnaestore.com';
 
@@ -9,6 +10,7 @@ const ThermalBill = () => {
     const [order, setOrder] = useState(null);
     const [storeInfo, setStoreInfo] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [rentals, setRentals] = useState([]);
 
     useEffect(() => {
         const load = async () => {
@@ -22,7 +24,7 @@ const ThermalBill = () => {
                     headers: { Authorization: `Bearer ${token}` }
                 });
                 const orderData = await orderRes.json();
-                if (orderData.success) setOrder(orderData.data);
+                if (orderData.success) { setOrder(orderData.data); setRentals(await loadOrderRentals(API, storeId, token, orderData.data.id || id)); }
 
                 // Fetch full store config via authenticated admin API (has profile, cart, brand)
                 if (storeId && token) {
@@ -85,6 +87,7 @@ const ThermalBill = () => {
     const discount = parseFloat(order.discount_amount || 0);
     const total = subtotal + gstAmt + deliveryCharge - discount;
     const line = '--------------------------------';
+    const rs = rentalSummary(rentals, order.total_amount != null ? Number(order.total_amount) : total);
 
     return (
         <>
@@ -152,9 +155,28 @@ const ThermalBill = () => {
                 </div>
                 <div style={{ fontSize: '11px' }}>{line}</div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold', fontSize: '14px', marginTop: 2 }}>
-                    <span>TOTAL</span><span>Rs.{total.toFixed(2)}</span>
+                    <span>{rs ? 'BUY COST' : 'TOTAL'}</span><span>Rs.{(rs ? rs.buy : total).toFixed(2)}</span>
                 </div>
                 <div style={{ fontSize: '11px' }}>{line}</div>
+                {rs && (
+                    <div style={{ fontSize: '11px', marginTop: 2 }} data-testid="thermal-rental">
+                        <div style={{ textAlign: 'center', fontWeight: 'bold' }}>RENTAL</div>
+                        {rs.rows.map((r, i) => (
+                            <div key={i} style={{ marginTop: 3 }}>
+                                <div>{r.name}</div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>{r.from} to {r.to} x{r.qty}</span><span>Rs.{r.rent.toFixed(2)}</span></div>
+                            </div>
+                        ))}
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 3 }}><span>Rent</span><span>Rs.{rs.rent.toFixed(2)}</span></div>
+                        {rs.gst > 0 && <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>GST on rent</span><span>Rs.{rs.gst.toFixed(2)}</span></div>}
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}><span>Pay at return</span><span>Rs.{rs.rentTotal.toFixed(2)}</span></div>
+                        <div>{line}</div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Buy cost</span><span>Rs.{rs.buy.toFixed(2)}</span></div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Deposit (refundable)</span><span>Rs.{rs.deposit.toFixed(2)}</span></div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold', fontSize: '14px', marginTop: 2 }} data-testid="thermal-grand"><span>GRAND TOTAL (PAY TODAY)</span><span>Rs.{rs.payToday.toFixed(2)}</span></div>
+                        <div>{line}</div>
+                    </div>
+                )}
                 <div style={{ fontSize: '11px', marginTop: 2 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Payment</span><span>{order.payment_method || 'COD'}</span></div>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Status</span><span>{order.payment_status || 'Pending'}</span></div>
