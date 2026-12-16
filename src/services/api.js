@@ -90,6 +90,8 @@ export const storeAdminAPI = {
     declineRental: (storeId, id, reason) => apiRequest(`/api/store/${storeId}/admin/rentals/${id}/decline`, 'POST', { reason }),
     receiveRentalLedger: (storeId, id, ledgerId, body) => apiRequest(`/api/store/${storeId}/admin/rentals/${id}/ledger/${ledgerId}/received`, 'POST', body),
     rentalAction: (storeId, id, action, body = {}) => apiRequest(`/api/store/${storeId}/admin/rentals/${id}/${action}`, 'POST', body),
+    getRentalStock: (storeId, q = {}) => apiRequest(`/api/store/${storeId}/admin/rentals/stock?${new URLSearchParams(Object.fromEntries(Object.entries(q).filter(([, v]) => v !== '' && v != null)))}`),
+    setRentalThresholds: (storeId, body) => apiRequest(`/api/store/${storeId}/admin/rentals/thresholds`, 'PUT', body),
     getRentalUnits: (storeId) => apiRequest(`/api/store/${storeId}/admin/rentals/units`),
     addRentalUnits: (storeId, body) => apiRequest(`/api/store/${storeId}/admin/rentals/units`, 'POST', body),
     setRentalUnitActive: (storeId, unitId, active) => apiRequest(`/api/store/${storeId}/admin/rentals/units/${unitId}`, 'PATCH', { active }),
