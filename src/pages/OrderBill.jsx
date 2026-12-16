@@ -223,7 +223,7 @@ const OrderBill = () => {
             ${Number(order.delivery_charge) > 0 ? `<div class="row"><span>Delivery</span><span>&#8377;${Number(order.delivery_charge).toFixed(2)}</span></div>` : ''}
             ${enableGST && itemsTaxTotal > 0 ? `<div class="row"><span>CGST</span><span>&#8377;${cgstAmt}</span></div><div class="row"><span>SGST</span><span>&#8377;${sgstAmt}</span></div>` : ''}
             <div class="total-row"><span>${rs ? 'BUY COST' : 'TOTAL'}</span><span>&#8377;${totalAmt.toFixed(2)}</span></div>
-            ${rs ? `<div class="divider"></div><div class="center" style="font-weight:bold;">RENTAL</div>${rs.rows.map(r => `<div>${esc(r.name)}</div><div class="row"><span>${esc(r.from)} to ${esc(r.to)} x${r.qty}</span><span>&#8377;${r.rent.toFixed(2)}</span></div>`).join('')}<div class="row"><span>Rent</span><span>&#8377;${rs.rent.toFixed(2)}</span></div>${rs.gst > 0 ? `<div class="row"><span>GST on rent</span><span>&#8377;${rs.gst.toFixed(2)}</span></div>` : ''}<div class="row" style="font-weight:bold;"><span>Pay at return</span><span>&#8377;${rs.rentTotal.toFixed(2)}</span></div><div class="divider"></div><div class="row"><span>Buy cost</span><span>&#8377;${rs.buy.toFixed(2)}</span></div><div class="row"><span>Deposit (refundable)</span><span>&#8377;${rs.deposit.toFixed(2)}</span></div><div class="total-row"><span>GRAND TOTAL (PAY TODAY)</span><span>&#8377;${rs.payToday.toFixed(2)}</span></div>` : ''}
+            ${rs ? `<div class="divider"></div><div class="center" style="font-weight:bold;">RENTAL</div>${rs.rows.map(r => `<div>${esc(r.name)}</div><div class="row"><span>${esc(r.from)} to ${esc(r.to)} x${r.qty}</span><span>&#8377;${r.rent.toFixed(2)}</span></div>`).join('')}<div class="row"><span>Rent</span><span>&#8377;${rs.rent.toFixed(2)}</span></div>${rs.gst > 0 ? `<div class="row"><span>GST on rent</span><span>&#8377;${rs.gst.toFixed(2)}</span></div>` : ''}<div class="row" style="font-weight:bold;"><span>Pay at return</span><span>&#8377;${rs.rentTotal.toFixed(2)}</span></div><div class="divider"></div><div class="row"><span>Buy cost</span><span>&#8377;${rs.buy.toFixed(2)}</span></div><div class="row"><span>Deposit (refundable)</span><span>&#8377;${rs.deposit.toFixed(2)}</span></div><div class="total-row"><span>GRAND TOTAL</span><span>&#8377;${rs.payToday.toFixed(2)}</span></div>` : ''}
             <div class="row" style="margin-top:2px;"><span>Payment:</span><span>${paymentLabel}</span></div>
             <div class="divider"></div>
             <div class="center" style="font-size:10px;margin-top:4px;">Thank you! Visit again.</div>
@@ -432,7 +432,7 @@ const OrderBill = () => {
                         <div style={{ borderTop:'1px dashed #d1d5db', marginTop:5, paddingTop:3 }}>
                             <div className="totals-row"><span>Buy cost</span><span>₹{rs.buy.toFixed(2)}</span></div>
                             <div className="totals-row"><span>Security deposit (refundable)</span><span>₹{rs.deposit.toFixed(2)}</span></div>
-                            <div className="grand" data-testid="a4-grand"><span>GRAND TOTAL (PAY TODAY)</span><span>₹{rs.payToday.toFixed(2)}</span></div>
+                            <div className="grand" data-testid="a4-grand"><span>GRAND TOTAL</span><span>₹{rs.payToday.toFixed(2)}</span></div>
                         </div>
                     </div>
                 )}

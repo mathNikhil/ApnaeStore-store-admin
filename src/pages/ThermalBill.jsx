@@ -173,7 +173,7 @@ const ThermalBill = () => {
                         <div>{line}</div>
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Buy cost</span><span>Rs.{rs.buy.toFixed(2)}</span></div>
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Deposit (refundable)</span><span>Rs.{rs.deposit.toFixed(2)}</span></div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold', fontSize: '14px', marginTop: 2 }} data-testid="thermal-grand"><span>GRAND TOTAL (PAY TODAY)</span><span>Rs.{rs.payToday.toFixed(2)}</span></div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold', fontSize: '14px', marginTop: 2 }} data-testid="thermal-grand"><span>GRAND TOTAL</span><span>Rs.{rs.payToday.toFixed(2)}</span></div>
                         <div>{line}</div>
                     </div>
                 )}
