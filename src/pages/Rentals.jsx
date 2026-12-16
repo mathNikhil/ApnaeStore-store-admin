@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Sidebar from '../components/Sidebar';
 import { storeAdminAPI } from '../services/api';
+import RentalCalendar from './RentalCalendar';
 
 const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 const when = (iso) => iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—';
@@ -177,7 +178,7 @@ function Stock({ storeId }) {
                 <button disabled={page <= 1} style={btn('#e2e8f0', '#334155')} onClick={() => setPage(p => p - 1)}>Previous</button>
                 <span>Page {page} of {pages} · {data.total} rows</span>
                 <button disabled={page >= pages} style={btn('#e2e8f0', '#334155')} onClick={() => setPage(p => p + 1)}>Next</button></div>}
-            <div style={{ fontSize: 12, color: '#64748b', marginTop: 10 }}>Alert levels: leave empty to use the default (rent {data ? data.defaultRentThreshold : 2}; buy uses the store-wide level from Inventory). Retiring a unit is done on the Units tab.</div>
+            <div style={{ fontSize: 12, color: '#64748b', marginTop: 10 }}>Alert levels: leave empty to use the default (rent {data ? data.defaultRentThreshold : 2}; buy uses the store-wide level from Inventory).</div>
         </div>);
 }
 
@@ -236,9 +237,10 @@ export default function Rentals() {
                 <h1 style={{ fontSize: 22, fontWeight: 700, color: '#1e293b', margin: 0 }}>Rentals</h1>
                 {meta && !meta.enabled && <div style={{ ...card, marginTop: 14, color: '#b45309', fontSize: 13 }}>Rentals are switched off for this store. Turn on "Accept rental requests" in the store builder, under Rental settings.</div>}
                 <div style={{ display: 'flex', gap: 8, margin: '16px 0' }}>
-                    {[['requests', 'Requests'], ['stock', 'Stock'], ['units', 'Units']].map(([k, l]) => <button key={k} onClick={() => setTab(k)} style={btn(tab === k ? '#006d2f' : '#e2e8f0', tab === k ? '#fff' : '#334155')}>{l}</button>)}
+                    {/* Units tab hidden for now; the Units component is kept below for when it is needed again */}
+                    {[['requests', 'Requests'], ['calendar', 'Calendar'], ['stock', 'Stock']].map(([k, l]) => <button key={k} onClick={() => setTab(k)} style={btn(tab === k ? '#006d2f' : '#e2e8f0', tab === k ? '#fff' : '#334155')}>{l}</button>)}
                 </div>
-                {tab === 'stock' ? <Stock storeId={storeId} /> : tab === 'units' ? <Units storeId={storeId} products={(meta && meta.products) || []} /> : (<>
+                {tab === 'stock' ? <Stock storeId={storeId} /> : tab === 'calendar' ? <RentalCalendar storeId={storeId} products={(meta && meta.products) || []} /> : (<>
                     <div style={{ display: 'flex', gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>
                         {filters.map(([k, l]) => <button key={k} onClick={() => { setFilter(k); setOpen(null); }} style={{ ...btn(filter === k ? '#0f172a' : '#fff', filter === k ? '#fff' : '#334155'), border: '1px solid #cbd5e1' }}>{l}</button>)}
                     </div>
