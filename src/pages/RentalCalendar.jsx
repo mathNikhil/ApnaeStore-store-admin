@@ -65,6 +65,18 @@ export default function RentalCalendar({ storeId, products }) {
                 <button style={btn('#e2e8f0', '#334155')} onClick={() => setFrom(f => f + 7)}>Week ›</button>
                 <span style={{ fontSize: 12, color: '#64748b' }}>{label(from)} to {label(from + SPAN - 1)}</span>
             </div>
+            <div style={{ ...card, marginBottom: 12 }} data-testid="repair-form">
+                <div style={{ fontWeight: 700, marginBottom: 4 }}>Mark under repair</div>
+                <div style={{ fontSize: 12, color: '#64748b', marginBottom: 8 }}>Those units can't be booked on these days. If rentals already use them you'll see which ones, and nothing is changed.</div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
+                    <label style={{ fontSize: 12 }}>Variant and size<br /><select style={input} value={form.key} onChange={e => setForm({ ...form, key: e.target.value })}>{rows.map(r => <option key={r.key} value={r.key}>{r.label || 'All'}</option>)}</select></label>
+                    <label style={{ fontSize: 12 }}>Units<br /><input style={{ ...input, width: 70 }} type="number" min="1" value={form.qty} onChange={e => setForm({ ...form, qty: e.target.value })} /></label>
+                    <label style={{ fontSize: 12 }}>First day<br /><input style={input} type="date" value={form.start} onChange={e => setForm({ ...form, start: e.target.value, end: form.end && form.end < e.target.value ? e.target.value : form.end })} /></label>
+                    <label style={{ fontSize: 12 }}>Last day<br /><input style={input} type="date" value={form.end} min={form.start} onChange={e => setForm({ ...form, end: e.target.value })} /></label>
+                    <label style={{ fontSize: 12 }}>Reason (optional)<br /><input style={{ ...input, width: 180 }} value={form.reason} maxLength={200} onChange={e => setForm({ ...form, reason: e.target.value })} /></label>
+                    <button disabled={busy} style={btn('#6d28d9')} onClick={addBlock}>Mark under repair</button>
+                </div>
+            </div>
             <div style={{ display: 'flex', gap: 14, fontSize: 12, color: '#475569', marginBottom: 8, flexWrap: 'wrap' }}>
                 <span><i style={{ display: 'inline-block', width: 12, height: 12, background: '#93c5fd', borderRadius: 3, verticalAlign: 'middle', marginRight: 4 }} />Rented</span>
                 <span><i style={{ display: 'inline-block', width: 12, height: 12, background: '#fcd34d', borderRadius: 3, verticalAlign: 'middle', marginRight: 4 }} />Buffer after return</span>
@@ -72,13 +84,13 @@ export default function RentalCalendar({ storeId, products }) {
                 <span>Number in a box = units taken that day, out of your total</span>
             </div>
             {err && <div style={{ color: '#b91c1c', fontSize: 13, marginBottom: 8 }} role="alert">{err}</div>}
-            <div style={{ ...card, overflowX: 'auto', padding: 0 }}>
+            <div style={{ ...card, overflow: 'auto', padding: 0, maxHeight: 'calc(100vh - 470px)', minHeight: 240 }}>
                 <table style={{ borderCollapse: 'collapse', minWidth: 160 + SPAN * 34 }} data-testid="cal-table">
-                    <thead><tr><th style={{ position: 'sticky', left: 0, background: '#f8fafc', textAlign: 'left', padding: 8, fontSize: 12, minWidth: 160 }}>{product ? product.name : ''}</th>
-                        {days.map(dn => <th key={dn} style={{ fontSize: 10, color: '#64748b', padding: '4px 0', minWidth: 34, background: dn === dnOf(Date.now()) ? '#ecfdf5' : '#f8fafc', fontWeight: 500 }}>{wd(dn)}<br />{new Date(dn * DAY).getUTCDate()}</th>)}</tr></thead>
+                    <thead><tr><th style={{ position: 'sticky', top: 0, left: 0, zIndex: 3, background: '#f8fafc', textAlign: 'left', padding: 8, fontSize: 12, minWidth: 160 }}>{product ? product.name : ''}</th>
+                        {days.map(dn => <th key={dn} style={{ position: 'sticky', top: 0, zIndex: 2, fontSize: 10, color: '#64748b', padding: '4px 0', minWidth: 34, background: dn === dnOf(Date.now()) ? '#ecfdf5' : '#f8fafc', fontWeight: 500 }}>{wd(dn)}<br />{new Date(dn * DAY).getUTCDate()}</th>)}</tr></thead>
                     <tbody>{rows.map(r => (
                         <tr key={r.key}>
-                            <td style={{ position: 'sticky', left: 0, background: '#fff', padding: 8, fontSize: 12, borderTop: '1px solid #e2e8f0' }}>
+                            <td style={{ position: 'sticky', left: 0, zIndex: 1, background: '#fff', padding: 8, fontSize: 12, borderTop: '1px solid #e2e8f0' }}>
                                 <div style={{ fontWeight: 600 }}>{r.label || 'All'}</div>
                                 <div style={{ color: r.units ? '#64748b' : '#b91c1c' }}>{r.units ? `${r.units} unit${r.units > 1 ? 's' : ''}${r.sharedPool ? ' (shared)' : ''}` : 'No units yet'}</div>
                             </td>
@@ -103,17 +115,5 @@ export default function RentalCalendar({ storeId, products }) {
                             <button disabled={busy} style={btn('#fff', '#b91c1c')} onClick={() => removeBlock(x.id)}>Back in service</button></div>))}
                     {!selRow.bookings.concat(selRow.repairs).some(x => new Date(x.start).getTime() < dayStart(sel.dn) + DAY && new Date(x.blockEnd || x.end).getTime() > dayStart(sel.dn)) && <div style={{ fontSize: 13, color: '#64748b' }}>Nothing booked this day.</div>}
                 </div>)}
-            <div style={{ ...card, marginTop: 12 }} data-testid="repair-form">
-                <div style={{ fontWeight: 700, marginBottom: 4 }}>Mark under repair</div>
-                <div style={{ fontSize: 12, color: '#64748b', marginBottom: 8 }}>Those units can't be booked on these days. If rentals already use them you'll see which ones, and nothing is changed.</div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
-                    <label style={{ fontSize: 12 }}>Variant and size<br /><select style={input} value={form.key} onChange={e => setForm({ ...form, key: e.target.value })}>{rows.map(r => <option key={r.key} value={r.key}>{r.label || 'All'}</option>)}</select></label>
-                    <label style={{ fontSize: 12 }}>Units<br /><input style={{ ...input, width: 70 }} type="number" min="1" value={form.qty} onChange={e => setForm({ ...form, qty: e.target.value })} /></label>
-                    <label style={{ fontSize: 12 }}>First day<br /><input style={input} type="date" value={form.start} onChange={e => setForm({ ...form, start: e.target.value, end: form.end && form.end < e.target.value ? e.target.value : form.end })} /></label>
-                    <label style={{ fontSize: 12 }}>Last day<br /><input style={input} type="date" value={form.end} min={form.start} onChange={e => setForm({ ...form, end: e.target.value })} /></label>
-                    <label style={{ fontSize: 12 }}>Reason (optional)<br /><input style={{ ...input, width: 180 }} value={form.reason} maxLength={200} onChange={e => setForm({ ...form, reason: e.target.value })} /></label>
-                    <button disabled={busy} style={btn('#6d28d9')} onClick={addBlock}>Mark under repair</button>
-                </div>
-            </div>
         </div>);
 }
