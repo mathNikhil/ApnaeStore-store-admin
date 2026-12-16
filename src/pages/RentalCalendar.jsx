@@ -64,7 +64,7 @@ export default function RentalCalendar({ storeId, products }) {
     return (
         <div data-testid="rental-calendar">
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
-                <select style={{ ...input, minWidth: 240 }} value={pid} onChange={e => { setPid(e.target.value); setPage(1); setSel(null); }} aria-label="Product">
+                <select style={{ ...input, minWidth: 240 }} value={pid} onChange={e => { setPid(e.target.value); setForm(f => ({ ...f, pid: e.target.value, key: '' })); setPage(1); setSel(null); }} aria-label="Product">
                     <option value="">All products</option>{products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
                 <input style={{ ...input, width: 200 }} placeholder="Search variant or size" value={q} onChange={e => { setQ(e.target.value); setPage(1); }} aria-label="Search" />
                 <button style={btn('#e2e8f0', '#334155')} onClick={() => setFrom(f => f - 7)}>‹ Week</button>
@@ -76,7 +76,7 @@ export default function RentalCalendar({ storeId, products }) {
                 <div style={{ fontWeight: 700, marginBottom: 4 }}>Mark under repair</div>
                 <div style={{ fontSize: 12, color: '#64748b', marginBottom: 8 }}>Those units can't be booked on these days. If rentals already use them you'll see which ones, and nothing is changed.</div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
-                    <label style={{ fontSize: 12 }}>Product<br /><select style={{ ...input, maxWidth: 220 }} value={fp} onChange={e => setForm({ ...form, pid: e.target.value, key: '' })}>{products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+                    <label style={{ fontSize: 12 }}>Product<br /><select style={{ ...input, maxWidth: 220 }} value={fp} onChange={e => { setForm({ ...form, pid: e.target.value, key: '' }); setPid(e.target.value); setPage(1); setSel(null); }}>{products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
                     <label style={{ fontSize: 12 }}>Variant and size<br /><select style={input} value={fkey} onChange={e => setForm({ ...form, key: e.target.value })}>{fopts.map(o => <option key={o.key} value={o.key}>{o.label || 'Whole product'}</option>)}</select></label>
                     <label style={{ fontSize: 12 }}>Units<br /><input style={{ ...input, width: 70 }} type="number" min="1" value={form.qty} onChange={e => setForm({ ...form, qty: e.target.value })} /></label>
                     <label style={{ fontSize: 12 }}>First day<br /><input style={input} type="date" value={form.start} onChange={e => setForm({ ...form, start: e.target.value, end: form.end && form.end < e.target.value ? e.target.value : form.end })} /></label>
