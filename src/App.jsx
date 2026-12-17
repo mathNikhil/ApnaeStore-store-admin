@@ -8,6 +8,7 @@ import OrderDetail from './pages/OrderDetail';
 import OrderBill from './pages/OrderBill';
 import ThermalBill from './pages/ThermalBill';
 import CombinedInvoice from './pages/CombinedInvoice';
+import RentalBill from './pages/RentalBill';
 import Customers from './pages/Customers';
 import Reports from './pages/Reports';
 import Staff from './pages/Staff';
@@ -166,6 +167,8 @@ const getStaffRedirect = (pageKey) => {
                 <Route path="/orders/:id" element={isAuthenticated ? (getStaffRedirect('orders') ? <Navigate to={getStaffRedirect('orders')} /> : <OrderDetail />) : <Navigate to={`/login${window.location.search}`} />} />
                 <Route path="/orders/:id/bill" element={isAuthenticated ? (getStaffRedirect('orders') ? <Navigate to={getStaffRedirect('orders')} /> : <OrderBill />) : <Navigate to={`/login${window.location.search}`} />} />
                 <Route path="/orders/:id/thermal" element={<ThermalBill />} />
+                <Route path="/rentals/:id/bill" element={<RentalBill mode="a4" />} />
+                <Route path="/rentals/:id/thermal" element={<RentalBill mode="thermal" />} />
                 <Route path="/orders/combined-invoice" element={isAuthenticated ? (getStaffRedirect('orders') ? <Navigate to={getStaffRedirect('orders')} /> : <CombinedInvoice />) : <Navigate to={`/login${window.location.search}`} />} />
                 <Route path="/customers" element={isAuthenticated ? (getStaffRedirect('customers') ? <Navigate to={getStaffRedirect('customers')} /> : <Customers />) : <Navigate to={`/login${window.location.search}`} />} />
                 <Route path="/reports" element={isAuthenticated ? (getStaffRedirect('reports') ? <Navigate to={getStaffRedirect('reports')} /> : <Reports />) : <Navigate to={`/login${window.location.search}`} />} />

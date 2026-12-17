@@ -38,7 +38,12 @@ function Detail({ storeId, id, onClose, onChanged }) {
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                 <div><div style={{ fontWeight: 700, fontSize: 16 }}>{r.booking_no} · {r.product_name} × {r.quantity}</div>
                     <div style={{ color: '#64748b', fontSize: 13, marginTop: 2 }}>{r.customer_name || 'Customer'} · {r.customer_phone}</div></div>
-                <div style={{ textAlign: 'right' }}><Chip s={r.status} overdue={r.is_overdue} /><div><button onClick={onClose} style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', marginTop: 6 }}>Close</button></div></div>
+                <div style={{ textAlign: 'right' }}><Chip s={r.status} overdue={r.is_overdue} /><div><button onClick={onClose} style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', marginTop: 6 }}>Close</button></div>
+                    {!['pending', 'declined', 'expired', 'cancelled'].includes(r.status) && (
+                        <div style={{ display: 'flex', gap: 6, marginTop: 6, justifyContent: 'flex-end' }}>
+                            <button style={btn('#e2e8f0', '#334155')} data-testid="rental-print-a4" onClick={() => window.open(`/rentals/${r.id}/bill`, '_blank')}>Print invoice</button>
+                            <button style={btn('#e2e8f0', '#334155')} data-testid="rental-print-thermal" onClick={() => window.open(`/rentals/${r.id}/thermal`, '_blank')}>Thermal bill</button>
+                        </div>)}</div>
             </div>
             <div style={{ marginTop: 12, fontSize: 14 }}>
                 <div>{when(r.requested_start)} to {when(r.requested_end)}</div>
