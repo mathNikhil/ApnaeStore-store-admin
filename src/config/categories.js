@@ -29,3 +29,10 @@ export const STORE_TYPES = {
     rental: ['Rent and sell store', '🔑'],
 };
 export const storeTypeKey = (v) => (v && STORE_TYPES[v] ? v : 'product');
+
+// The categories a tenant can pick today (used for the target form).
+export const PRIMARY_CATEGORY_KEYS = [
+    'grocery_kirana', 'fashion_clothing', 'food_restaurant', 'bakery_sweets', 'electronics_gadgets', 'beauty_cosmetics',
+    'health_pharmacy', 'home_furniture', 'jewellery', 'books_stationery', 'organic_natural', 'sports_fitness',
+    'toys_kids', 'gifts_handicrafts', 'pet_supplies', 'automotive', 'services', 'other',
+];
