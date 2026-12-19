@@ -1,156 +1,285 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Sidebar from '../components/Sidebar';
-import API_BASE_URL from '../config/api';
-import CategoryInsights from '../components/CategoryInsights';
+import { storeAdminAPI } from '../services/api';
+
+const RANGES = [
+    { key: '7d', label: '7 days' },
+    { key: '30d', label: '30 days' },
+    { key: 'mtd', label: 'This month' },
+];
+
+const money = (n) => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
+
+// Only show a change figure when the backend says the comparison is trustworthy
+// (enough orders in both periods). Never invent a percentage.
+const changePct = (now, before) => {
+    if (!before) return null;
+    return Math.round(((now - before) / before) * 100);
+};
 
 const Dashboard = () => {
-    const [stats, setStats] = useState({
-        totalTenants: 0,
-        activeTenants: 0,
-        totalStores: 0,
-        revenue: '₹0', waActive: 0
-    });
+    const [stats, setStats] = useState({});
+    const [pendingReturns, setPendingReturns] = useState(0);
+    const [recentOrders, setRecentOrders] = useState([]);
+    const [report, setReport] = useState(null);       // null = no access / failed
+    const [reportLoading, setReportLoading] = useState(true);
+    const [range, setRange] = useState('30d');
     const [loading, setLoading] = useState(true);
-    const [tenantList, setTenantList] = useState([]);
-    const [storeList, setStoreList] = useState([]);
+    const [storeId, setStoreId] = useState(null);
     const navigate = useNavigate();
 
     useEffect(() => {
-        const token = localStorage.getItem('adminToken');
-        if (!token) {
-            navigate('/login');
+        const token = localStorage.getItem('storeAdminToken');
+        const storedStoreId = localStorage.getItem('currentStoreId');
+        if (!token || !storedStoreId) {
+            navigate(`/login${window.location.search}`);
             return;
         }
-        fetchDashboardData();
+        setStoreId(storedStoreId);
+        loadBasics(storedStoreId);
     }, []);
 
-    const fetchDashboardData = async () => {
+    useEffect(() => {
+        if (storeId) loadReport(storeId, range);
+    }, [storeId, range]);
+
+    const loadBasics = async (sid) => {
         try {
-            // Fetch tenants
-            const response = await fetch(`${API_BASE_URL}/api/admin/tenants`, {
-                headers: { 'Authorization': `Bearer ${localStorage.getItem('adminToken')}` }
-            });
-            const result = await response.json();
-            if (result.success) {
-                const tenants = result.data;
-                const activeTenants = tenants.filter(t => t.status === 'active').length;
-                
-                // Fetch stores
-                const storeResponse = await fetch(`${API_BASE_URL}/api/admin/stores`, {
-                    headers: { 'Authorization': `Bearer ${localStorage.getItem('adminToken')}` }
-                });
-                const storeResult = await storeResponse.json();
-
-                // Fetch WA subscribers count
-                let waCount = 0;
-                try {
-                  const waRes = await fetch(API_BASE_URL + '/api/admin/market/subscriptions', {
-                    headers: { Authorization: 'Bearer ' + localStorage.getItem('adminToken') }
-                  });
-                  const waData = await waRes.json();
-                  waCount = Array.isArray(waData) ? waData.length : 0;
-                } catch(e) {}
-
-                // Fetch real revenue
-                const revResponse = await fetch(`${API_BASE_URL}/api/admin/revenue`, {
-                    headers: { 'Authorization': `Bearer ${localStorage.getItem('adminToken')}` }
-                });
-                const revResult = await revResponse.json();
-                const totalRev = revResult.success ? parseFloat(revResult.data.summary.totalRevenue) : 0;
-                const revDisplay = totalRev >= 100000
-                    ? '₹' + (totalRev / 100000).toFixed(1) + 'L'
-                    : '₹' + totalRev.toLocaleString('en-IN', { maximumFractionDigits: 0 });
-
-                setTenantList(tenants);
-                setStoreList(storeResult.success ? storeResult.data : []);
-                setStats({
-                    totalTenants: tenants.length,
-                    activeTenants: activeTenants,
-                    totalStores: storeResult.success ? storeResult.data.length : 0,
-                    revenue: revDisplay, waActive: waCount || 0
-                });
-            }
-        } catch (error) {
-            console.error('Error fetching dashboard:', error);
+            const [s, o, r] = await Promise.all([
+                storeAdminAPI.getOrderStats(sid).catch(() => null),
+                storeAdminAPI.getOrders(sid, { limit: 5 }).catch(() => null),
+                storeAdminAPI.getReturnStats(sid).catch(() => null),
+            ]);
+            if (s && s.success) setStats(s.data);
+            if (o && o.success) setRecentOrders(o.data);
+            if (r && r.success) setPendingReturns(Number(r.data.pending) || 0);
         } finally {
             setLoading(false);
         }
     };
 
+    const loadReport = async (sid, rng) => {
+        setReportLoading(true);
+        try {
+            const res = await storeAdminAPI.getAnalytics(sid, { range: rng });
+            setReport(res && res.success ? res.data : null);
+        } catch (e) {
+            setReport(null);
+        } finally {
+            setReportLoading(false);
+        }
+    };
+
+    const getStatusClass = (status) => `status-badge status-${status}`;
+    const getStatusLabel = (status) => {
+        if (status === 'accepted') return 'Accept for Production';
+        return String(status || '').replace('_', ' ').toUpperCase();
+    };
+
     if (loading) {
         return (
-            <div style={styles.loading}>
-                <div style={styles.spinner}></div>
-                <p>Loading dashboard...</p>
+            <div style={styles.container}>
+                <Sidebar />
+                <div className="main-content" style={styles.main}>
+                    <div style={styles.loading}>Loading dashboard...</div>
+                </div>
             </div>
         );
     }
+    if (!storeId) return null;
+
+    const isService = report && report.kind === 'service';
+    const sum = report ? report.summary : null;
+    const daily = report ? (report.daily || []) : [];
+
+    // ---------- what needs the owner right now ----------
+    const attention = [];
+    const n = (v) => Number(v) || 0;
+    if (n(stats.confirmed) > 0) attention.push({ icon: '🆕', text: `${stats.confirmed} new order${n(stats.confirmed) > 1 ? 's' : ''} waiting for you`, go: '/orders?status=confirmed', tone: 'hot' });
+    if (pendingReturns > 0) attention.push({ icon: '↩️', text: `${pendingReturns} return request${pendingReturns > 1 ? 's' : ''} to review`, go: '/returns', tone: 'hot' });
+    if (report && report.attention) {
+        const a = report.attention;
+        if (isService) {
+            if (n(a.bookings_to_close) > 0) attention.push({ icon: '📝', text: `${a.bookings_to_close} past booking${n(a.bookings_to_close) > 1 ? 's' : ''} not marked done / no-show`, go: '/appointments', tone: 'warn' });
+            if (n(a.unassigned_upcoming) > 0) attention.push({ icon: '👤', text: `${a.unassigned_upcoming} upcoming booking${n(a.unassigned_upcoming) > 1 ? 's' : ''} with no staff assigned`, go: '/appointments', tone: 'warn' });
+        } else {
+            if (n(a.pending_over_24h) > 0) attention.push({ icon: '⏳', text: `${a.pending_over_24h} order${n(a.pending_over_24h) > 1 ? 's' : ''} stuck in pending for over 24 hours (${money(a.pending_over_24h_value)})`, go: '/orders?status=pending', tone: 'warn' });
+            if (n(a.delivered_unpaid) > 0) attention.push({ icon: '💸', text: `${a.delivered_unpaid} delivered order${n(a.delivered_unpaid) > 1 ? 's' : ''} not marked paid (${money(a.delivered_unpaid_value)})`, go: '/orders?status=delivered', tone: 'warn' });
+        }
+    }
+
+    // ---------- KPI cards (real numbers only) ----------
+    const kpis = [];
+    if (sum && !isService) {
+        const c = sum.comparable ? changePct(sum.completed_sales, sum.previous.completed_sales) : null;
+        const co = sum.comparable ? changePct(sum.orders_total, sum.previous.orders_total) : null;
+        kpis.push({ label: 'Sales (delivered orders)', value: money(sum.completed_sales), change: c });
+        kpis.push({ label: 'Orders received', value: sum.orders_total, change: co });
+        kpis.push({ label: 'Average order', value: sum.avg_order_value ? money(sum.avg_order_value) : '–' });
+        kpis.push({ label: 'In progress', value: sum.open_count, sub: sum.open_value ? money(sum.open_value) + ' pending' : '' });
+    } else if (sum && isService) {
+        const c = sum.comparable ? changePct(sum.completed_revenue, sum.previous.completed_revenue) : null;
+        const co = sum.comparable ? changePct(sum.bookings_total, sum.previous.bookings_total) : null;
+        kpis.push({ label: 'Revenue (completed)', value: money(sum.completed_revenue), change: c });
+        kpis.push({ label: 'Bookings', value: sum.bookings_total, change: co });
+        kpis.push({ label: 'Average per booking', value: sum.avg_per_booking ? money(sum.avg_per_booking) : '–' });
+        kpis.push({ label: 'No-show rate', value: sum.no_show_rate != null ? sum.no_show_rate + '%' : '–', sub: sum.no_show_rate == null ? 'needs 10+ finished bookings' : '' });
+    }
+
+    // ---------- tiny bar chart ----------
+    const series = daily.map(d => ({ day: d.day, v: isService ? d.revenue : d.sales }));
+    const maxV = Math.max(1, ...series.map(s => s.v));
+    const hasSales = series.some(s => s.v > 0);
+
+    const topList = report ? (isService ? (report.top_services || []).map(s => ({ name: s.name, v: s.revenue, sub: `${s.bookings} bookings` }))
+                                         : (report.top_products || []).map(p => ({ name: p.name, v: p.revenue, sub: `${p.units} sold` }))) : [];
+    const top5 = topList.slice(0, 5);
+    const maxTop = Math.max(1, ...top5.map(t => t.v));
+
+    const pipeline = [
+        { k: 'confirmed', label: 'New' },
+        { k: 'processing', label: 'Processing' },
+        { k: 'accepted', label: 'Accepted' },
+        { k: 'ready_to_deliver', label: 'Ready' },
+        { k: 'out_for_delivery', label: 'Out for delivery' },
+    ];
 
     return (
         <div style={styles.container}>
             <Sidebar />
-            <div style={styles.main}>
+            <div className="main-content" style={styles.main}>
                 <div style={styles.header}>
-                    <h1>📊 Dashboard</h1>
-                    <div>Welcome back, Super Admin</div>
-                </div>
-
-                <div style={styles.statsGrid}>
-                    <div style={styles.statCard} onClick={() => navigate('/tenants')}>
-                        <div style={{...styles.iconBox, background: 'rgba(102,126,234,0.12)'}}>👥</div>
-                        <div>
-                            <div style={styles.statValue}>{stats.totalTenants}</div>
-                            <div style={styles.statLabel}>Total Tenants</div>
-                        </div>
+                    <div>
+                        <h1>Dashboard</h1>
+                        <p style={{ color: '#8e9eab', marginTop: '4px' }}>What needs you today, and how the store is doing</p>
                     </div>
-
-                    <div style={styles.statCard} onClick={() => navigate('/tenants')}>
-                        <div style={{...styles.iconBox, background: 'rgba(46,213,115,0.12)'}}>✅</div>
-                        <div>
-                            <div style={styles.statValue}>{stats.activeTenants}</div>
-                            <div style={styles.statLabel}>Active Tenants</div>
-                        </div>
-                    </div>
-
-                    <div style={styles.statCard} onClick={() => navigate('/stores')}>
-                        <div style={{...styles.iconBox, background: 'rgba(255,165,0,0.12)'}}>🏪</div>
-                        <div>
-                            <div style={styles.statValue}>{stats.totalStores}</div>
-                            <div style={styles.statLabel}>Total Stores</div>
-                        </div>
-                    </div>
-
-                    <div style={styles.statCard} onClick={() => navigate('/whatsapp-market')}>
-                        <div style={{...styles.iconBox, background: 'rgba(37,211,102,0.12)'}}>📱</div>
-                        <div>
-                            <div style={styles.statValue}>{stats.waActive}</div>
-                            <div style={styles.statLabel}>WA Subscribers</div>
-                        </div>
-                    </div>
-
-                    <div style={styles.statCard} onClick={() => navigate('/revenue')}>
-                        <div style={{...styles.iconBox, background: 'rgba(52,152,219,0.12)'}}>💰</div>
-                        <div>
-                            <div style={styles.statValue}>{stats.revenue}</div>
-                            <div style={styles.statLabel}>Revenue</div>
-                        </div>
+                    <div style={styles.rangeBox}>
+                        {RANGES.map(r => (
+                            <button key={r.key} onClick={() => setRange(r.key)}
+                                style={{ ...styles.rangeBtn, ...(range === r.key ? styles.rangeBtnOn : {}) }}>{r.label}</button>
+                        ))}
                     </div>
                 </div>
 
-                <CategoryInsights tenants={tenantList} stores={storeList} />
+                {/* Needs attention */}
+                <div style={styles.card}>
+                    <h3 style={styles.h3}>Needs your attention</h3>
+                    {attention.length === 0 ? (
+                        <p style={{ color: '#2e7d32', margin: '12px 0 0' }}>✅ All clear. Nothing is waiting on you.</p>
+                    ) : (
+                        <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                            {attention.map((a, i) => (
+                                <div key={i} onClick={() => navigate(a.go)}
+                                    style={{ ...styles.attnRow, borderColor: a.tone === 'hot' ? '#ffb74d' : '#e0e3e6', background: a.tone === 'hot' ? '#fff8ec' : '#fafafa' }}>
+                                    <span style={{ fontSize: 20 }}>{a.icon}</span>
+                                    <span style={{ flex: 1 }}>{a.text}</span>
+                                    <span style={{ color: '#667eea', fontWeight: 600 }}>Open →</span>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
 
-                <div style={styles.quickActions}>
-                    <h3>⚡ Quick Actions</h3>
-                    <div style={styles.actionsGrid}>
-                        <button style={styles.actionBtn} onClick={() => navigate('/tenants')}>
-                            <span style={{fontSize:'28px',display:'block'}}>👥</span>
-                            View Tenants
-                        </button>
-                        <button style={styles.actionBtn} onClick={() => navigate('/stores')}>
-                            <span style={{fontSize:'28px',display:'block'}}>🏪</span>
-                            View Stores
-                        </button>
+                {/* KPIs */}
+                {reportLoading ? (
+                    <div style={{ ...styles.card, color: '#888' }}>Loading numbers…</div>
+                ) : !report ? (
+                    <div style={{ ...styles.card, color: '#888' }}>Sales numbers are not available for your login.</div>
+                ) : (
+                    <>
+                        <div style={styles.statsGrid}>
+                            {kpis.map((k, i) => (
+                                <div key={i} style={{ ...styles.statCard, flexDirection: 'column', alignItems: 'flex-start', gap: 4, cursor: 'default' }}>
+                                    <div style={styles.statLabel}>{k.label}</div>
+                                    <div style={styles.statValue}>{k.value}</div>
+                                    {k.change != null && (
+                                        <div style={{ ...styles.statChange, color: k.change >= 0 ? '#2e7d32' : '#c62828' }}>
+                                            {k.change >= 0 ? '↑' : '↓'} {Math.abs(k.change)}% vs previous period
+                                        </div>
+                                    )}
+                                    {k.sub ? <div style={styles.statSub}>{k.sub}</div> : null}
+                                </div>
+                            ))}
+                        </div>
+
+                        <div style={styles.twoCol}>
+                            <div style={styles.card}>
+                                <h3 style={styles.h3}>{isService ? 'Revenue per day' : 'Sales per day'}</h3>
+                                {!hasSales ? (
+                                    <p style={styles.empty}>No sales in this period yet.</p>
+                                ) : (
+                                    <div style={styles.chart}>
+                                        {series.map((s, i) => (
+                                            <div key={i} title={`${s.day}: ${money(s.v)}`} style={styles.barWrap}>
+                                                <div style={{ ...styles.bar, height: Math.max(2, (s.v / maxV) * 100) + '%' }} />
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                                {hasSales && series.length > 0 && (
+                                    <div style={styles.axis}><span>{series[0].day}</span><span>{series[series.length - 1].day}</span></div>
+                                )}
+                            </div>
+                            <div style={styles.card}>
+                                <h3 style={styles.h3}>{isService ? 'Top services' : 'Top products'}</h3>
+                                {top5.length === 0 ? <p style={styles.empty}>Nothing sold in this period yet.</p> : top5.map((t, i) => (
+                                    <div key={i} style={{ marginTop: 12 }}>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
+                                            <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '65%' }}>{t.name}</span>
+                                            <span>{money(t.v)}</span>
+                                        </div>
+                                        <div style={styles.track}><div style={{ ...styles.fill, width: (t.v / maxTop) * 100 + '%' }} /></div>
+                                        <div style={{ fontSize: 11, color: '#8e9eab' }}>{t.sub}</div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </>
+                )}
+
+                {/* Live pipeline: right now, not time-bound */}
+                {!isService && (
+                    <div style={styles.card}>
+                        <h3 style={styles.h3}>Orders in progress right now</h3>
+                        <div style={styles.pipeline}>
+                            {pipeline.map(p => (
+                                <div key={p.k} style={styles.pipeItem} onClick={() => navigate(`/orders?status=${p.k}`)}>
+                                    <div style={styles.statValue}>{n(stats[p.k])}</div>
+                                    <div style={styles.statLabel}>{p.label}</div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                <div style={styles.recentOrders}>
+                    <div style={styles.recentHeader}>
+                        <h3 style={{ margin: 0 }}>Recent orders</h3>
+                        <button style={styles.viewAllBtn} onClick={() => navigate('/orders')}>View all →</button>
+                    </div>
+                    <div style={styles.tableContainer}>
+                        {recentOrders.length === 0 ? (
+                            <p style={{ ...styles.empty, padding: 24 }}>No orders yet. Share your store link with customers to get the first one.</p>
+                        ) : (
+                            <table style={styles.table}>
+                                <thead>
+                                    <tr><th>Order ID</th><th>Customer</th><th>Amount</th><th>Status</th><th>Date</th><th>Action</th></tr>
+                                </thead>
+                                <tbody>
+                                    {recentOrders.map(order => (
+                                        <tr key={order.id}>
+                                            <td><strong>{order.order_id || order.id}</strong></td>
+                                            <td>{order.customer_name}</td>
+                                            <td>₹{Number(order.total_amount).toLocaleString()}</td>
+                                            <td><span className={getStatusClass(order.status)}>{getStatusLabel(order.status)}</span></td>
+                                            <td>{new Date(order.created_at).toLocaleString()}</td>
+                                            <td><button style={styles.viewBtn} onClick={() => navigate(`/orders/${order.id}`)}>View</button></td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        )}
                     </div>
                 </div>
             </div>
@@ -160,18 +289,47 @@ const Dashboard = () => {
 
 const styles = {
     container: { display: 'flex', minHeight: '100vh', background: '#f0f2f5' },
-    main: { flex: 1, padding: '30px', marginLeft: '260px' },
+    main: { flex: 1, padding: window.innerWidth <= 900 ? '60px 16px 16px' : '30px', marginLeft: window.innerWidth <= 900 ? 0 : 260 },
     header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px' },
-    statsGrid: { display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '16px', marginBottom: '30px' },
-    statCard: { background: 'white', padding: '24px', borderRadius: '16px', display: 'flex', alignItems: 'center', gap: '16px', boxShadow: '0 2px 12px rgba(0,0,0,0.06)', cursor: 'pointer' },
+    headerRight: { display: 'flex', gap: '12px', alignItems: 'center' },
+    dateRange: { padding: '8px 16px', background: 'white', borderRadius: '8px', fontSize: '14px', color: '#666' },
+    statsGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '20px', marginBottom: '24px' },
+    returnCard: { border: '2px solid #ffb74d', marginBottom: '20px', maxWidth: '340px' },
+    statCard: { background: 'white', padding: '24px', borderRadius: '16px', display: 'flex', alignItems: 'center', gap: '16px', boxShadow: '0 2px 12px rgba(0,0,0,0.06)', cursor: 'pointer', transition: 'transform 0.2s' },
     iconBox: { width: '56px', height: '56px', borderRadius: '14px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '28px' },
     statValue: { fontSize: '28px', fontWeight: 'bold', color: '#1a1a2e' },
     statLabel: { fontSize: '14px', color: '#8e9eab' },
-    quickActions: { background: 'white', padding: '24px', borderRadius: '16px', boxShadow: '0 2px 12px rgba(0,0,0,0.06)' },
+    statChange: { fontSize: '12px', color: '#2ecc71', marginTop: '4px' },
+    quickActions: { background: 'white', padding: '24px', borderRadius: '16px', boxShadow: '0 2px 12px rgba(0,0,0,0.06)', marginBottom: '30px' },
     actionsGrid: { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px', marginTop: '16px' },
-    actionBtn: { padding: '20px', border: '2px solid #f0f2f5', borderRadius: '12px', background: '#fafafa', cursor: 'pointer', fontSize: '14px', fontWeight: '600' },
-    loading: { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100vh' },
-    spinner: { width: '40px', height: '40px', border: '4px solid #f3f3f3', borderTop: '4px solid #667eea', borderRadius: '50%', animation: 'spin 1s linear infinite' },
+    actionBtn: { padding: '20px', border: '2px solid #f0f2f5', borderRadius: '12px', background: '#fafafa', cursor: 'pointer', fontSize: '14px', fontWeight: '600', textAlign: 'center', transition: 'all 0.3s' },
+    recentOrders: { marginBottom: 24, background: 'white', borderRadius: '16px', boxShadow: '0 2px 12px rgba(0,0,0,0.06)', overflow: 'hidden' },
+    recentHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '20px 24px', borderBottom: '1px solid #f0f2f5' },
+    viewAllBtn: { padding: '8px 16px', background: 'transparent', color: '#667eea', border: '1px solid #667eea', borderRadius: '8px', cursor: 'pointer', fontSize: '13px', fontWeight: '600' },
+    tableContainer: { overflow: 'auto', padding: '0 24px 12px' },
+    table: { width: '100%', borderCollapse: 'collapse' },
+    viewBtn: { padding: '6px 14px', background: '#667eea', color: '#fff', border: 'none', borderRadius: '6px', fontSize: '12px', fontWeight: '600', cursor: 'pointer' },
+    loading: { textAlign: 'center', padding: '40px', color: '#666' },
 };
+
+Object.assign(styles, {
+    card: { background: 'white', padding: '20px 24px', borderRadius: 16, boxShadow: '0 2px 12px rgba(0,0,0,0.06)', marginBottom: 24 },
+    h3: { margin: 0, fontSize: 16 },
+    rangeBox: { display: 'flex', background: 'white', borderRadius: 10, padding: 4, gap: 4 },
+    rangeBtn: { border: 'none', background: 'transparent', padding: '8px 14px', borderRadius: 8, cursor: 'pointer', fontSize: 13, color: '#666' },
+    rangeBtnOn: { background: '#667eea', color: '#fff', fontWeight: 600 },
+    attnRow: { display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', border: '1px solid', borderRadius: 12, cursor: 'pointer', fontSize: 14 },
+    statSub: { fontSize: 12, color: '#8e9eab', marginTop: 4 },
+    twoCol: { display: 'grid', gridTemplateColumns: window.innerWidth <= 900 ? '1fr' : '3fr 2fr', gap: 24 },
+    chart: { display: 'flex', alignItems: 'flex-end', gap: 2, height: 160, marginTop: 16 },
+    barWrap: { flex: 1, height: '100%', display: 'flex', alignItems: 'flex-end' },
+    bar: { width: '100%', background: '#667eea', borderRadius: '3px 3px 0 0', minWidth: 2 },
+    axis: { display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#8e9eab', marginTop: 6 },
+    track: { height: 6, background: '#eef0f4', borderRadius: 3, marginTop: 4 },
+    fill: { height: 6, background: '#2ecc71', borderRadius: 3 },
+    empty: { color: '#8e9eab', fontSize: 14, margin: '16px 0 0' },
+    pipeline: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 12, marginTop: 14 },
+    pipeItem: { padding: 14, border: '1px solid #eef0f4', borderRadius: 12, cursor: 'pointer', textAlign: 'center' },
+});
 
 export default Dashboard;
