@@ -77,6 +77,8 @@ export const storeAdminAPI = {
     // Reports page: one call returns everything (product or service version)
     getAnalytics: (storeId, params = {}) =>
         apiRequest(`/api/store/${storeId}/admin/analytics?${new URLSearchParams(params).toString()}`),
+    getRepeatCustomers: (storeId, params = {}) =>
+        apiRequest(`/api/store/${storeId}/admin/analytics/repeat-customers?${new URLSearchParams(params).toString()}`),
     getOrderStats: (storeId) =>
         apiRequest(`/api/store/${storeId}/admin/orders/stats`),
 

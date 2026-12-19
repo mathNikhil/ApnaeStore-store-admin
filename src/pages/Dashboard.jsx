@@ -23,6 +23,10 @@ const Dashboard = () => {
     const [pendingReturns, setPendingReturns] = useState(0);
     const [recentOrders, setRecentOrders] = useState([]);
     const [caps, setCaps] = useState(null);
+    const [repeatOpen, setRepeatOpen] = useState(false);
+    const [repeatData, setRepeatData] = useState(null);
+    const [repeatErr, setRepeatErr] = useState('');
+    const [repeatQ, setRepeatQ] = useState('');
     const [rentals, setRentals] = useState(null);     // null = not a rental store / not loaded
     const [report, setReport] = useState(null);       // null = no access / failed
     const [reportLoading, setReportLoading] = useState(true);
@@ -83,6 +87,28 @@ const Dashboard = () => {
         }
     };
 
+    const openRepeat = async () => {
+        setRepeatOpen(true); setRepeatData(null); setRepeatErr(''); setRepeatQ('');
+        try {
+            const res = await storeAdminAPI.getRepeatCustomers(storeId, { range });
+            if (res && res.success) setRepeatData(res.data); else setRepeatErr((res && res.error) || 'Could not load the list');
+        } catch (e) { setRepeatErr(e.message || 'Could not load the list'); }
+    };
+    const fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' }) : '–';
+    const repeatRows = repeatData ? repeatData.customers.filter(c => {
+        const q = repeatQ.trim().toLowerCase();
+        return !q || (c.name || '').toLowerCase().includes(q) || (c.phone || '').includes(q);
+    }) : [];
+    const downloadRepeat = () => {
+        const svc = repeatData.kind === 'service';
+        const esc = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+        const head = ['Name', 'Phone', svc ? 'Bookings in period' : 'Orders in period', svc ? 'Bookings before' : 'Orders before', svc ? 'Total bookings' : 'Total orders', svc ? 'Revenue (completed)' : 'Spent (delivered)', 'First', 'Last'];
+        const lines = [head.map(esc).join(',')].concat(repeatRows.map(c => [c.name, c.phone, c.in_period, c.before_period, c.lifetime, c.spent, fmtDate(c.first_at), fmtDate(c.last_at)].map(esc).join(',')));
+        const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `repeat-customers-${repeatData.range.from}-to-${repeatData.range.to}.csv`; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    };
+
     const getStatusClass = (status) => `status-badge status-${status}`;
     const getStatusLabel = (status) => {
         if (status === 'accepted') return 'Accept for Production';
@@ -139,7 +165,7 @@ const Dashboard = () => {
     const repeatCard = (c) => {
         if (!c || !c.total) return { label: 'Repeat customers', value: '–', sub: 'No customers in this period yet' };
         const pct = Math.round((c.returning / c.total) * 100);
-        return { label: 'Repeat customers', value: c.returning, sub: `${pct}% of the ${c.total} customer${c.total > 1 ? 's' : ''} who ordered here had bought before` };
+        return { label: 'Repeat customers', clickable: c.returning > 0, value: c.returning, sub: `${pct}% of the ${c.total} customer${c.total > 1 ? 's' : ''} who ordered here had bought before` };
     };
     const kpis = [];
     if (sum && !isService) {
@@ -222,7 +248,7 @@ const Dashboard = () => {
                     <>
                         <div style={styles.statsGrid}>
                             {kpis.map((k, i) => (
-                                <div key={i} style={{ ...styles.statCard, flexDirection: 'column', alignItems: 'flex-start', gap: 4, cursor: 'default' }}>
+                                <div key={i} data-testid={k.clickable ? 'repeat-card' : undefined} onClick={k.clickable ? openRepeat : undefined} style={{ ...styles.statCard, flexDirection: 'column', alignItems: 'flex-start', gap: 4, cursor: k.clickable ? 'pointer' : 'default' }}>
                                     <div style={styles.statLabel}>{k.label}</div>
                                     <div style={styles.statValue}>{k.value}</div>
                                     {k.change != null && (
@@ -231,6 +257,7 @@ const Dashboard = () => {
                                         </div>
                                     )}
                                     {k.sub ? <div style={styles.statSub}>{k.sub}</div> : null}
+                                    {k.clickable && <div style={{ fontSize: 12, color: '#667eea', fontWeight: 600, marginTop: 4 }}>View full list →</div>}
                                 </div>
                             ))}
                         </div>
@@ -335,6 +362,59 @@ const Dashboard = () => {
                     </div>
                 </div>
             </div>
+            {repeatOpen && (
+                <div style={styles.overlay} onClick={() => setRepeatOpen(false)}>
+                    <div style={styles.modal} onClick={e => e.stopPropagation()} data-testid="repeat-modal">
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                            <div>
+                                <h3 style={{ margin: 0 }}>Repeat customers</h3>
+                                {repeatData && <div style={{ fontSize: 12, color: '#8e9eab', marginTop: 2 }}>
+                                    Bought in {repeatData.range.from} to {repeatData.range.to} and had bought before that. {repeatData.customers.length} found.
+                                </div>}
+                            </div>
+                            <button onClick={() => setRepeatOpen(false)} style={styles.closeBtn} aria-label="Close">✕</button>
+                        </div>
+                        {repeatErr && <p style={{ color: '#c62828' }}>{repeatErr}</p>}
+                        {!repeatData && !repeatErr && <p style={styles.empty}>Loading…</p>}
+                        {repeatData && (
+                            <>
+                                <div style={{ display: 'flex', gap: 8, margin: '14px 0' }}>
+                                    <input value={repeatQ} onChange={e => setRepeatQ(e.target.value)} placeholder="Search name or phone"
+                                        style={{ flex: 1, padding: '9px 12px', border: '1px solid #dde1e6', borderRadius: 8, fontSize: 14 }} />
+                                    <button onClick={downloadRepeat} disabled={!repeatRows.length} style={styles.viewAllBtn}>Download CSV</button>
+                                </div>
+                                <div style={{ overflow: 'auto', maxHeight: '55vh' }}>
+                                    <table style={styles.table}>
+                                        <thead><tr>
+                                            <th style={styles.th}>Customer</th>
+                                            <th style={styles.th}>{repeatData.kind === 'service' ? 'Bookings this period' : 'Orders this period'}</th>
+                                            <th style={styles.th}>{repeatData.kind === 'service' ? 'All bookings' : 'All orders'}</th>
+                                            <th style={styles.th}>{repeatData.kind === 'service' ? 'Revenue' : 'Spent'}</th>
+                                            <th style={styles.th}>First</th>
+                                            <th style={styles.th}>Last</th>
+                                        </tr></thead>
+                                        <tbody>
+                                            {repeatRows.map((c, i) => (
+                                                <tr key={i}>
+                                                    <td style={styles.td}><strong>{c.name}</strong><div style={{ fontSize: 12, color: '#8e9eab' }}>{c.phone || ''}</div></td>
+                                                    <td style={styles.td}>{c.in_period}</td>
+                                                    <td style={styles.td}>{c.lifetime}</td>
+                                                    <td style={styles.td}>{money(c.spent)}</td>
+                                                    <td style={styles.td}>{fmtDate(c.first_at)}</td>
+                                                    <td style={styles.td}>{fmtDate(c.last_at)}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                    {repeatRows.length === 0 && <p style={styles.empty}>{repeatQ ? 'No match.' : 'No repeat customers in this period.'}</p>}
+                                </div>
+                                {repeatData.truncated && <p style={{ fontSize: 12, color: '#8e9eab' }}>Showing the top 200 by number of orders.</p>}
+                                <p style={{ fontSize: 12, color: '#8e9eab', margin: '10px 0 0' }}>Spent counts delivered orders only. Cancelled and returned orders are left out.</p>
+                            </>
+                        )}
+                    </div>
+                </div>
+            )}
         </div>
     );
 };
@@ -365,6 +445,11 @@ const styles = {
 };
 
 Object.assign(styles, {
+    overlay: { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 1200, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 },
+    modal: { background: '#fff', borderRadius: 16, padding: 24, width: '100%', maxWidth: 820, maxHeight: '90vh', overflow: 'hidden', boxShadow: '0 10px 40px rgba(0,0,0,0.25)' },
+    closeBtn: { border: 'none', background: '#f0f2f5', borderRadius: 8, width: 34, height: 34, cursor: 'pointer', fontSize: 16 },
+    th: { textAlign: 'left', padding: '8px 10px', fontSize: 12, color: '#8e9eab', borderBottom: '1px solid #eef0f4', position: 'sticky', top: 0, background: '#fff' },
+    td: { padding: '10px', fontSize: 14, borderBottom: '1px solid #f3f4f6', verticalAlign: 'top' },
     card: { background: 'white', padding: '20px 24px', borderRadius: 16, boxShadow: '0 2px 12px rgba(0,0,0,0.06)', marginBottom: 24 },
     h3: { margin: 0, fontSize: 16 },
     rangeBox: { display: 'flex', background: 'white', borderRadius: 10, padding: 4, gap: 4 },
