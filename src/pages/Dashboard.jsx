@@ -22,6 +22,8 @@ const Dashboard = () => {
     const [stats, setStats] = useState({});
     const [pendingReturns, setPendingReturns] = useState(0);
     const [recentOrders, setRecentOrders] = useState([]);
+    const [caps, setCaps] = useState(null);
+    const [rentals, setRentals] = useState(null);     // null = not a rental store / not loaded
     const [report, setReport] = useState(null);       // null = no access / failed
     const [reportLoading, setReportLoading] = useState(true);
     const [range, setRange] = useState('30d');
@@ -46,14 +48,24 @@ const Dashboard = () => {
 
     const loadBasics = async (sid) => {
         try {
-            const [s, o, r] = await Promise.all([
+            const [s, o, r, info] = await Promise.all([
                 storeAdminAPI.getOrderStats(sid).catch(() => null),
                 storeAdminAPI.getOrders(sid, { limit: 5 }).catch(() => null),
                 storeAdminAPI.getReturnStats(sid).catch(() => null),
+                storeAdminAPI.getStoreInfo(sid).catch(() => null),
             ]);
             if (s && s.success) setStats(s.data);
             if (o && o.success) setRecentOrders(o.data);
             if (r && r.success) setPendingReturns(Number(r.data.pending) || 0);
+            const c = info && info.data && info.data.capabilities;
+            if (c) {
+                setCaps(c);
+                if (c.rent) {
+                    // newest 200 bookings is plenty for "what is open right now"
+                    const rr = await storeAdminAPI.getRentals(sid, { limit: 200 }).catch(() => null);
+                    if (rr && rr.success) setRentals(rr.data);
+                }
+            }
         } finally {
             setLoading(false);
         }
@@ -97,7 +109,20 @@ const Dashboard = () => {
     const attention = [];
     const n = (v) => Number(v) || 0;
     if (n(stats.confirmed) > 0) attention.push({ icon: '🆕', text: `${stats.confirmed} new order${n(stats.confirmed) > 1 ? 's' : ''} waiting for you`, go: '/orders?status=confirmed', tone: 'hot' });
-    if (pendingReturns > 0) attention.push({ icon: '↩️', text: `${pendingReturns} return request${pendingReturns > 1 ? 's' : ''} to review`, go: '/returns', tone: 'hot' });
+    const sells = !caps || caps.buy !== false;   // service stores have no product returns
+    if (sells && pendingReturns > 0) attention.push({ icon: '↩️', text: `${pendingReturns} return request${pendingReturns > 1 ? 's' : ''} to review`, go: '/returns', tone: 'hot' });
+    const rentalGroups = rentals ? (() => {
+        const g = { waiting: 0, toDispatch: 0, withCustomer: 0, overdue: 0, coming: 0 };
+        rentals.forEach(r => {
+            if (r.status === 'pending') g.waiting++;
+            else if (r.status === 'confirmed') g.toDispatch++;
+            else if (['dispatched', 'delivered', 'accepted'].includes(r.status)) { g.withCustomer++; if (r.is_overdue) g.overdue++; }
+            else if (['return_requested', 'return_in_transit', 'returned', 'inspection'].includes(r.status)) g.coming++;
+        });
+        return g;
+    })() : null;
+    if (rentalGroups && rentalGroups.waiting > 0) attention.push({ icon: '🛏️', text: `${rentalGroups.waiting} rental request${rentalGroups.waiting > 1 ? 's' : ''} waiting for you`, go: '/rentals', tone: 'hot' });
+    if (rentalGroups && rentalGroups.overdue > 0) attention.push({ icon: '⏰', text: `${rentalGroups.overdue} rental${rentalGroups.overdue > 1 ? 's' : ''} overdue for return`, go: '/rentals', tone: 'warn' });
     if (report && report.attention) {
         const a = report.attention;
         if (isService) {
@@ -110,6 +135,12 @@ const Dashboard = () => {
     }
 
     // ---------- KPI cards (real numbers only) ----------
+    // "Repeat" = ordered in this period AND had ordered before the period started.
+    const repeatCard = (c) => {
+        if (!c || !c.total) return { label: 'Repeat customers', value: '–', sub: 'No customers in this period yet' };
+        const pct = Math.round((c.returning / c.total) * 100);
+        return { label: 'Repeat customers', value: c.returning, sub: `${pct}% of the ${c.total} customer${c.total > 1 ? 's' : ''} who ordered here had bought before` };
+    };
     const kpis = [];
     if (sum && !isService) {
         const c = sum.comparable ? changePct(sum.completed_sales, sum.previous.completed_sales) : null;
@@ -117,13 +148,14 @@ const Dashboard = () => {
         kpis.push({ label: 'Sales (delivered orders)', value: money(sum.completed_sales), change: c });
         kpis.push({ label: 'Orders received', value: sum.orders_total, change: co });
         kpis.push({ label: 'Average order', value: sum.avg_order_value ? money(sum.avg_order_value) : '–' });
-        kpis.push({ label: 'In progress', value: sum.open_count, sub: sum.open_value ? money(sum.open_value) + ' pending' : '' });
+        kpis.push(repeatCard(report.customers));
     } else if (sum && isService) {
         const c = sum.comparable ? changePct(sum.completed_revenue, sum.previous.completed_revenue) : null;
         const co = sum.comparable ? changePct(sum.bookings_total, sum.previous.bookings_total) : null;
         kpis.push({ label: 'Revenue (completed)', value: money(sum.completed_revenue), change: c });
         kpis.push({ label: 'Bookings', value: sum.bookings_total, change: co });
         kpis.push({ label: 'Average per booking', value: sum.avg_per_booking ? money(sum.avg_per_booking) : '–' });
+        kpis.push(repeatCard(report.clients));
         kpis.push({ label: 'No-show rate', value: sum.no_show_rate != null ? sum.no_show_rate + '%' : '–', sub: sum.no_show_rate == null ? 'needs 10+ finished bookings' : '' });
     }
 
@@ -241,11 +273,31 @@ const Dashboard = () => {
                 {/* Live pipeline: right now, not time-bound */}
                 {!isService && (
                     <div style={styles.card}>
-                        <h3 style={styles.h3}>Orders in progress right now</h3>
+                        <h3 style={styles.h3}>{caps && caps.rent ? 'Buy orders in progress right now' : 'Orders in progress right now'}</h3>
                         <div style={styles.pipeline}>
                             {pipeline.map(p => (
                                 <div key={p.k} style={styles.pipeItem} onClick={() => navigate(`/orders?status=${p.k}`)}>
                                     <div style={styles.statValue}>{n(stats[p.k])}</div>
+                                    <div style={styles.statLabel}>{p.label}</div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {rentalGroups && (
+                    <div style={styles.card}>
+                        <h3 style={styles.h3}>Rentals in progress right now</h3>
+                        <div style={styles.pipeline}>
+                            {[
+                                { label: 'Waiting for you', v: rentalGroups.waiting },
+                                { label: 'Confirmed, to dispatch', v: rentalGroups.toDispatch },
+                                { label: 'With customer', v: rentalGroups.withCustomer },
+                                { label: 'Overdue', v: rentalGroups.overdue, red: true },
+                                { label: 'Coming back', v: rentalGroups.coming },
+                            ].map(p => (
+                                <div key={p.label} style={styles.pipeItem} onClick={() => navigate('/rentals')}>
+                                    <div style={{ ...styles.statValue, color: p.red && p.v > 0 ? '#c62828' : undefined }}>{p.v}</div>
                                     <div style={styles.statLabel}>{p.label}</div>
                                 </div>
                             ))}

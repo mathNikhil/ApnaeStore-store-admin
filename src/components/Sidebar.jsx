@@ -152,7 +152,7 @@ const Sidebar = ({ onToggle }) => {
     const allNavItems = [
         { path: '/dashboard',    key: 'dashboard',    icon: '⊞',  label: 'Dashboard' },
         { path: '/orders',       key: 'orders',       icon: '📋', label: 'Orders', badge: pendingCount > 0 ? pendingCount : null },
-        { path: '/returns',      key: 'returns',      icon: '↩️', label: 'Returns' },
+        { path: '/returns',      key: 'returns',      icon: '↩️', label: 'Returns', needs: 'buy' },   // service stores sell no products, so no returns
         { path: '/appointments', key: 'appointments', icon: '📅', label: 'Appointments', needs: 'booking' },
         { path: '/rentals', key: 'rentals', perm: 'orders', icon: '🛏️', label: 'Rentals', needs: 'rent' },
         { path: '/customers',    key: 'customers',    icon: '👤', label: 'Customers' },
