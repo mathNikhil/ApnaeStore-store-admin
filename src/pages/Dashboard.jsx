@@ -7,7 +7,17 @@ const RANGES = [
     { key: '7d', label: '7 days' },
     { key: '30d', label: '30 days' },
     { key: 'mtd', label: 'This month' },
+    { key: '90d', label: '90 days' },
+    { key: '12m', label: '12 months' },
 ];
+
+// The server knows 7d / 30d / mtd / 90d. "12 months" is sent as a custom range (Indian dates).
+const rangeParams = (key) => {
+    if (key !== '12m') return { range: key };
+    const day = (d) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    const now = new Date();
+    return { range: 'custom', from: day(new Date(now.getTime() - 364 * 86400000)), to: day(now) };
+};
 
 const money = (n) => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
 
@@ -78,7 +88,7 @@ const Dashboard = () => {
     const loadReport = async (sid, rng) => {
         setReportLoading(true);
         try {
-            const res = await storeAdminAPI.getAnalytics(sid, { range: rng });
+            const res = await storeAdminAPI.getAnalytics(sid, rangeParams(rng));
             setReport(res && res.success ? res.data : null);
         } catch (e) {
             setReport(null);
@@ -90,7 +100,7 @@ const Dashboard = () => {
     const openRepeat = async () => {
         setRepeatOpen(true); setRepeatData(null); setRepeatErr(''); setRepeatQ('');
         try {
-            const res = await storeAdminAPI.getRepeatCustomers(storeId, { range });
+            const res = await storeAdminAPI.getRepeatCustomers(storeId, rangeParams(range));
             if (res && res.success) setRepeatData(res.data); else setRepeatErr((res && res.error) || 'Could not load the list');
         } catch (e) { setRepeatErr(e.message || 'Could not load the list'); }
     };
