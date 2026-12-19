@@ -147,29 +147,34 @@ const Sidebar = ({ onToggle }) => {
         } catch { permMap = {}; }
     }
 
+    // Order: daily work first (orders, bookings or rentals, customers, stock), then a line, then the running of the shop.
+    // Appointments only appear for service stores and Rentals only for rent-and-sell stores (see `needs`).
     const allNavItems = [
         { path: '/dashboard',    key: 'dashboard',    icon: '⊞',  label: 'Dashboard' },
         { path: '/orders',       key: 'orders',       icon: '📋', label: 'Orders', badge: pendingCount > 0 ? pendingCount : null },
-        { path: '/customers',    key: 'customers',    icon: '👤', label: 'Customers' },
-        { path: '/inventory',    key: 'inventory',    icon: '📦', label: 'Inventory' },
-        { path: '/couriers',     key: 'couriers',     icon: '🚚', label: 'Couriers' },
-        { path: '/reports',      key: 'reports',      icon: '📈', label: 'Reports' },
-        { path: '/staff',        key: 'staff',        icon: '👥', label: 'Staff' },
         { path: '/returns',      key: 'returns',      icon: '↩️', label: 'Returns' },
-        { path: '/coupons',      key: 'coupons',      icon: '🏷️', label: 'Coupons & Promos' },
         { path: '/appointments', key: 'appointments', icon: '📅', label: 'Appointments', needs: 'booking' },
         { path: '/rentals', key: 'rentals', perm: 'orders', icon: '🛏️', label: 'Rentals', needs: 'rent' },
+        { path: '/customers',    key: 'customers',    icon: '👤', label: 'Customers' },
+        { path: '/inventory',    key: 'inventory',    icon: '📦', label: 'Inventory' },
+        { divider: true, key: 'divider-1' },
+        { path: '/coupons',      key: 'coupons',      icon: '🏷️', label: 'Coupons & Promos' },
+        { path: '/staff',        key: 'staff',        icon: '👥', label: 'Staff' },
+        { path: '/reports',      key: 'reports',      icon: '📈', label: 'Reports' },
+        { path: '/couriers',     key: 'couriers',     icon: '🚚', label: 'Couriers' },
     ].filter(item => !item.needs || (caps && caps[item.needs]));  // unknown yet or not for this store type: hidden
     // Staff see only their allowed pages; owners see everything
-    const navItems = permMap
+    const visibleNav = permMap
         ? allNavItems
-            .filter(item => permMap[item.perm || item.key])
-            .map(item => ({
+            .filter(item => item.divider || permMap[item.perm || item.key])
+            .map(item => item.divider ? item : ({
                 ...item,
                 // Show a lock icon for view-only pages so staff knows they can't edit
                 label: item.label + (permMap[item.perm || item.key] === 'view' ? ' 👁' : ''),
             }))
         : allNavItems;
+    // Show the line only when there are links on both sides of it.
+    const navItems = visibleNav.filter((item, i, arr) => !item.divider || (i > 0 && i < arr.length - 1 && !arr[i - 1].divider && !arr[i + 1].divider));
 
     React.useEffect(() => {
         if (!isMobile) return;
@@ -248,7 +253,9 @@ const Sidebar = ({ onToggle }) => {
 
             {/* Nav */}
             <nav style={styles.nav}>
-                {navItems.map(item => (
+                {navItems.map(item => item.divider ? (
+                    <div key={item.key} style={{ height: 1, background: 'rgba(255,255,255,0.12)', margin: '10px 12px' }} />
+                ) : (
                     <Link
                         key={item.path}
                         to={item.path}
