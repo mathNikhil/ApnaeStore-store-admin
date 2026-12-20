@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Sidebar from '../components/Sidebar';
 import ClarityCard from '../components/ClarityCard';
+import VisitorReport from '../components/VisitorReport';
 import { storeAdminAPI } from '../services/api';
 
 // Performance report: how visitors use the live store (recordings, heatmaps) through the owner's own
@@ -38,7 +39,7 @@ const Performance = () => {
             <div className="main-content" style={{ flex: 1, padding: small ? '60px 16px 16px' : '30px', marginLeft: small ? 0 : 260 }}>
                 <div style={{ marginBottom: 24 }}>
                     <h1 style={{ margin: 0 }}>📊 Performance report</h1>
-                    <p style={{ color: '#8e9eab', marginTop: 4 }}>See how visitors use your store: where they tap, where they get stuck and why they leave</p>
+                    <p style={{ color: '#8e9eab', marginTop: 4 }}>Who visits your store, where they come from, which pages they open and where they leave</p>
                 </div>
 
                 {loading && <div style={card}>Loading…</div>}
@@ -54,9 +55,10 @@ const Performance = () => {
                 )}
                 {!loading && !failed && isOwner && live && (
                     <>
+                        <VisitorReport storeId={storeId} />
                         <ClarityCard storeId={storeId} clarityId={clarityId} onChange={setClarityId} />
                         <div style={card}>
-                            <h3 style={{ margin: 0, fontSize: 16 }}>What you will see in Clarity</h3>
+                            <h3 style={{ margin: 0, fontSize: 16 }}>What you will see in Clarity (optional, for watching recordings)</h3>
                             <ul style={{ color: '#444', fontSize: 14, lineHeight: 1.8, margin: '10px 0 0', paddingLeft: 20 }}>
                                 <li><b>Recordings:</b> watch real visits on your store, like looking over a shopper's shoulder.</li>
                                 <li><b>Heatmaps:</b> which buttons and products get tapped, and how far people scroll.</li>

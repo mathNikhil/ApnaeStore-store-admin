@@ -82,6 +82,8 @@ export const storeAdminAPI = {
     getOrderStats: (storeId) =>
         apiRequest(`/api/store/${storeId}/admin/orders/stats`),
 
+    getVisitors: (storeId, params = {}) =>
+        apiRequest(`/api/store/${storeId}/admin/analytics/visitors?${new URLSearchParams(params).toString()}`),
     getStoreInfo: (storeId) => apiRequest(`/api/store/${storeId}/admin/store-info`),
     connectClarity: (storeId, input) =>
         apiRequest(`/api/store/${storeId}/admin/store-info/clarity`, 'PUT', { input }),
