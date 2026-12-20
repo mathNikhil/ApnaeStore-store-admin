@@ -3,7 +3,7 @@ import { storeAdminAPI } from '../services/api';
 
 // The shop's own visitor numbers (device, browser, where people came from, pages, time, drop-off).
 // Every visit is counted. Pages, time and drop-off only include visitors who pressed Allow on the storefront banner.
-const RANGES = [['today', 'Today'], ['7d', '7 days'], ['30d', '30 days'], ['90d', '90 days']];
+const RANGES = [['today', 'Today'], ['7d', '7 days'], ['30d', '30 days'], ['90d', '90 days'], ['365d', '1 year']];
 const PAGE_NAMES = { home: 'Home page', category: 'Category', cart: 'Cart', checkout: 'Checkout', orders: 'My orders / bookings', profile: 'Profile', info: 'Info pages (about, policies)', other: 'Other' };
 const WHERE = [['instagram', 'Instagram'], ['facebook', 'Facebook'], ['whatsapp', 'WhatsApp'], ['youtube', 'YouTube'], ['x (twitter)', 'X (Twitter)'], ['telegram', 'Telegram'], ['other', 'Other']];
 const KIND = [['influencer', 'Influencer'], ['ad', 'Paid ad'], ['post', 'Post or story'], ['bio', 'Bio link'], ['message', 'Message or broadcast']];
@@ -122,7 +122,7 @@ export default function VisitorReport({ storeId }) {
             <div style={{ ...card, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
                 <div>
                     <h3 style={{ margin: 0, fontSize: 16 }}>Your store visitors</h3>
-                    <p style={{ color: '#8e9eab', fontSize: 12, margin: '4px 0 0' }}>Counting starts from the day this went live. Detailed data is kept for {data ? data.retentionDays : 90} days.</p>
+                    <p style={{ color: '#8e9eab', fontSize: 12, margin: '4px 0 0' }}>Counting starts from the day this went live. Detailed data is kept for {data ? data.retentionDays : 365} days.</p>
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                     {RANGES.map(([k, l]) => <button key={k} onClick={() => setRange(k)} style={btn(range === k)}>{l}</button>)}
