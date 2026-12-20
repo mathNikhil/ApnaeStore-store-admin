@@ -5,6 +5,13 @@ import { storeAdminAPI } from '../services/api';
 // Every visit is counted. Pages, time and drop-off only include visitors who pressed Allow on the storefront banner.
 const RANGES = [['today', 'Today'], ['7d', '7 days'], ['30d', '30 days'], ['90d', '90 days'], ['365d', '1 year']];
 const PAGE_NAMES = { home: 'Home page', category: 'Category', cart: 'Cart', checkout: 'Checkout', orders: 'My orders / bookings', profile: 'Profile', info: 'Info pages (about, policies)', other: 'Other' };
+const pageName = (page, type) => {
+    if (page === 'cart' && type === 'service') return 'Booking cart (choose slots)';
+    if (page === 'cart' && type === 'rental') return 'Cart and rental cart';
+    if (page === 'orders' && type === 'service') return 'My bookings';
+    if (page === 'orders' && type === 'rental') return 'My orders and rentals';
+    return PAGE_NAMES[page] || page;
+};
 const WHERE = [['instagram', 'Instagram'], ['facebook', 'Facebook'], ['whatsapp', 'WhatsApp'], ['youtube', 'YouTube'], ['x (twitter)', 'X (Twitter)'], ['telegram', 'Telegram'], ['other', 'Other']];
 const KIND = [['influencer', 'Influencer'], ['ad', 'Paid ad'], ['post', 'Post or story'], ['bio', 'Bio link'], ['message', 'Message or broadcast']];
 
@@ -100,13 +107,12 @@ export default function VisitorReport({ storeId }) {
         row('Tagged links (influencers, ads, posts)'); row('Link name', 'Where', 'Type', 'Visits');
         data.campaigns.forEach((c) => row(c.campaign || '', c.source || '', c.medium || '', c.visits)); row();
         row('Pages (allowed visitors only)'); row('Page', 'Views', 'Average seconds', 'Left the store here', 'Left here %');
-        data.pages.forEach((p) => row(PAGE_NAMES[p.page] || p.page, p.views, p.avgSeconds, p.exits, p.exitRate)); row();
-        row('Top products (allowed visitors only)'); row('Product', 'Views', 'Average seconds', 'Left the store here', 'Left here %');
+        data.pages.forEach((p) => row(pageName(p.page, data.storeType), p.views, p.avgSeconds, p.exits, p.exitRate)); row();
+        row(`Top ${noun} pages (allowed visitors only)`); row(noun, 'Views', 'Average seconds', 'Left the store here', 'Left here %');
         data.products.forEach((p) => row(p.name, p.views, p.avgSeconds, p.exits, p.exitRate)); row();
-        row('Journey (allowed visitors only)'); row('Step', 'Visits');
-        row('Browsed the store', data.funnel.sessions); row('Opened a product', data.funnel.product);
-        row('Added to cart', data.funnel.cart); row('Reached checkout', data.funnel.checkout);
-        row('Orders placed (all customers, not only tracked ones)', data.funnel.orders);
+        row('Journey (allowed visitors only)'); row('Step', 'Visitors who reached it', 'Visitors who stopped here');
+        data.journey.steps.forEach((st) => row(st.label, st.reached, st.isLast ? 'reached the last step' : st.stoppedHere));
+        data.journey.outcomes.forEach((o) => row(`${o.label} (all customers, not only tracked ones)`, o.count));
         const blob = new Blob(['\ufeff' + L.join('\n')], { type: 'text/csv;charset=utf-8' });
         const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
         a.download = `visitor-report-${data.range.from}-to-${data.range.to}.csv`; a.click();
@@ -114,8 +120,10 @@ export default function VisitorReport({ storeId }) {
     };
 
     const maxDay = data ? Math.max(1, ...data.daily.map((d) => d.visits)) : 1;
-    const f = data && data.funnel;
-    const steps = f ? [['Browsed the store', f.sessions], ['Opened a product', f.product], ['Added to cart', f.cart], ['Reached checkout', f.checkout]] : [];
+    const jr = data && data.journey;
+    const steps = jr ? jr.steps : [];
+    const noun = (data && data.noun) || 'product';
+    const biggestStop = steps.filter((x) => !x.isLast && x.stoppedHere > 0).sort((a, b) => b.stoppedHere - a.stoppedHere)[0];
 
     return (
         <div data-testid="visitor-report">
@@ -203,16 +211,16 @@ export default function VisitorReport({ storeId }) {
                                 <tbody>
                                     {data.pages.length === 0 && <tr><td style={td} colSpan={4}><span style={{ color: '#8e9eab' }}>Nothing yet. This fills in as visitors allow tracking.</span></td></tr>}
                                     {data.pages.map((p) => (
-                                        <tr key={p.page}><td style={td}>{PAGE_NAMES[p.page] || p.page}</td><td style={{ ...td, textAlign: 'right' }}>{nf.format(p.views)}</td><td style={{ ...td, textAlign: 'right' }}>{fmtSec(p.avgSeconds)}</td><td style={{ ...td, textAlign: 'right' }}>{nf.format(p.exits)} ({p.exitRate}%)</td></tr>
+                                        <tr key={p.page}><td style={td}>{pageName(p.page, data.storeType)}</td><td style={{ ...td, textAlign: 'right' }}>{nf.format(p.views)}</td><td style={{ ...td, textAlign: 'right' }}>{fmtSec(p.avgSeconds)}</td><td style={{ ...td, textAlign: 'right' }}>{nf.format(p.exits)} ({p.exitRate}%)</td></tr>
                                     ))}
                                 </tbody>
                             </table>
                         </div>
                         {data.products.length > 0 && (
                             <div style={{ overflowX: 'auto', marginTop: 20 }}>
-                                <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>Product pages</div>
+                                <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 4, textTransform: 'capitalize' }}>{noun} pages</div>
                                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                                    <thead><tr><th style={th}>Product</th><th style={{ ...th, textAlign: 'right' }}>Views</th><th style={{ ...th, textAlign: 'right' }}>Average time</th><th style={{ ...th, textAlign: 'right' }}>Left here</th></tr></thead>
+                                    <thead><tr><th style={{ ...th, textTransform: 'capitalize' }}>{noun}</th><th style={{ ...th, textAlign: 'right' }}>Views</th><th style={{ ...th, textAlign: 'right' }}>Average time</th><th style={{ ...th, textAlign: 'right' }}>Left here</th></tr></thead>
                                     <tbody>
                                         {data.products.map((p) => (
                                             <tr key={p.productId}><td style={td}>{p.name}</td><td style={{ ...td, textAlign: 'right' }}>{nf.format(p.views)}</td><td style={{ ...td, textAlign: 'right' }}>{fmtSec(p.avgSeconds)}</td><td style={{ ...td, textAlign: 'right' }}>{nf.format(p.exits)} ({p.exitRate}%)</td></tr>
@@ -223,23 +231,34 @@ export default function VisitorReport({ storeId }) {
                         )}
                     </div>
 
-                    <div style={card}>
-                        <h3 style={{ margin: 0, fontSize: 16 }}>Shopping journey</h3>
-                        <p style={{ color: '#8e9eab', fontSize: 12, margin: '4px 0 12px' }}>Visitors who allowed tracking, step by step.</p>
-                        {steps.map(([label, n], i) => (
-                            <div key={label} style={{ marginBottom: 10 }}>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                                    <span>{label}</span>
-                                    <span style={{ color: '#667' }}>{nf.format(n)}{i > 0 && steps[i - 1][1] > 0 ? ` · ${pct(n, steps[i - 1][1])}% of the step before` : ''}</span>
+                    <div style={card} data-testid="journey">
+                        <h3 style={{ margin: 0, fontSize: 16 }}>Shopping journey: where visitors stop</h3>
+                        <p style={{ color: '#8e9eab', fontSize: 12, margin: '4px 0 12px' }}>Visitors who allowed tracking, step by step. “Stopped here” is the last step they reached.</p>
+                        {jr.sessions === 0 && <p style={{ color: '#667', fontSize: 13, margin: '0 0 10px' }}>Nothing yet. This fills in as visitors allow tracking.</p>}
+                        {steps.map((st, i) => (
+                            <div key={st.label} style={{ marginBottom: 12 }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, gap: 8, flexWrap: 'wrap' }}>
+                                    <span>{i + 1}. {st.label}</span>
+                                    <span style={{ color: '#667' }}>
+                                        {nf.format(st.reached)}{i > 0 && steps[i - 1].reached > 0 ? ` · ${pct(st.reached, steps[i - 1].reached)}% of the step before` : ''}
+                                    </span>
                                 </div>
                                 <div style={{ height: 8, background: '#eef0f3', borderRadius: 4, marginTop: 4 }}>
-                                    <div style={{ width: `${steps[0][1] ? Math.max(n ? 2 : 0, pct(n, steps[0][1])) : 0}%`, height: 8, background: '#25D366', borderRadius: 4 }} />
+                                    <div style={{ width: `${steps[0].reached ? Math.max(st.reached ? 2 : 0, pct(st.reached, steps[0].reached)) : 0}%`, height: 8, background: '#25D366', borderRadius: 4 }} />
                                 </div>
+                                {!st.isLast && st.stoppedHere > 0 && (
+                                    <div style={{ fontSize: 12, color: '#c62828', marginTop: 3 }}>{nf.format(st.stoppedHere)} stopped here ({pct(st.stoppedHere, jr.sessions)}% of visitors)</div>
+                                )}
                             </div>
                         ))}
-                        <p style={{ fontSize: 13, color: '#444', margin: '14px 0 0' }}>
-                            Orders placed in this period (all customers): <b>{nf.format(f.orders)}</b>
-                        </p>
+                        {biggestStop && (
+                            <p data-testid="biggest-stop" style={{ fontSize: 13, background: '#fff6e5', border: '1px solid #ffe2a8', borderRadius: 10, padding: '10px 12px', margin: '6px 0 0', color: '#6b4a00' }}>
+                                Most visitors stop after “{biggestStop.label}” ({nf.format(biggestStop.stoppedHere)} of {nf.format(jr.sessions)}). Look at what comes next on that screen.
+                            </p>
+                        )}
+                        {jr.outcomes.map((o) => (
+                            <p key={o.label} style={{ fontSize: 13, color: '#444', margin: '14px 0 0' }}>{o.label} in this period (all customers): <b>{nf.format(o.count)}</b></p>
+                        ))}
                     </div>
                 </>
             )}
