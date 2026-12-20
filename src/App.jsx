@@ -11,6 +11,7 @@ import CombinedInvoice from './pages/CombinedInvoice';
 import RentalBill from './pages/RentalBill';
 import Customers from './pages/Customers';
 import Reports from './pages/Reports';
+import Performance from './pages/Performance';
 import Staff from './pages/Staff';
 import Couriers from './pages/Couriers';
 import Returns from './pages/Returns';
@@ -172,6 +173,7 @@ const getStaffRedirect = (pageKey) => {
                 <Route path="/orders/combined-invoice" element={isAuthenticated ? (getStaffRedirect('orders') ? <Navigate to={getStaffRedirect('orders')} /> : <CombinedInvoice />) : <Navigate to={`/login${window.location.search}`} />} />
                 <Route path="/customers" element={isAuthenticated ? (getStaffRedirect('customers') ? <Navigate to={getStaffRedirect('customers')} /> : <Customers />) : <Navigate to={`/login${window.location.search}`} />} />
                 <Route path="/reports" element={isAuthenticated ? (getStaffRedirect('reports') ? <Navigate to={getStaffRedirect('reports')} /> : <Reports />) : <Navigate to={`/login${window.location.search}`} />} />
+                <Route path="/performance" element={isAuthenticated ? (getStaffRedirect('performance') ? <Navigate to={getStaffRedirect('performance')} /> : <Performance />) : <Navigate to={`/login${window.location.search}`} />} />
                 <Route path="/staff" element={isAuthenticated ? (getStaffRedirect('staff') ? <Navigate to={getStaffRedirect('staff')} /> : <Staff />) : <Navigate to={`/login${window.location.search}`} />} />
                 <Route path="/couriers" element={isAuthenticated ? (getStaffRedirect('couriers') ? <Navigate to={getStaffRedirect('couriers')} /> : <Couriers />) : <Navigate to={`/login${window.location.search}`} />} />
                 <Route path="/returns" element={isAuthenticated ? (getStaffRedirect('returns') ? <Navigate to={getStaffRedirect('returns')} /> : <Returns />) : <Navigate to={`/login${window.location.search}`} />} />

@@ -161,6 +161,7 @@ const Sidebar = ({ onToggle }) => {
         { path: '/coupons',      key: 'coupons',      icon: '🏷️', label: 'Coupons & Promos' },
         { path: '/staff',        key: 'staff',        icon: '👥', label: 'Staff' },
         { path: '/reports',      key: 'reports',      icon: '📈', label: 'Reports' },
+        { path: '/performance',  key: 'performance',  icon: '📊', label: 'Performance report' },
         { path: '/couriers',     key: 'couriers',     icon: '🚚', label: 'Couriers' },
     ].filter(item => !item.needs || (caps && caps[item.needs]));  // unknown yet or not for this store type: hidden
     // Staff see only their allowed pages; owners see everything
