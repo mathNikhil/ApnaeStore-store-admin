@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Sidebar from '../components/Sidebar';
 import { storeAdminAPI } from '../services/api';
+import ClarityCard from '../components/ClarityCard';
 
 const RANGES = [
     { key: '7d', label: '7 days' },
@@ -33,6 +34,8 @@ const Dashboard = () => {
     const [pendingReturns, setPendingReturns] = useState(0);
     const [recentOrders, setRecentOrders] = useState([]);
     const [caps, setCaps] = useState(null);
+    const [storeLive, setStoreLive] = useState(false);
+    const [clarityId, setClarityId] = useState(null);
     const [repeatOpen, setRepeatOpen] = useState(false);
     const [repeatData, setRepeatData] = useState(null);
     const [repeatErr, setRepeatErr] = useState('');
@@ -71,6 +74,7 @@ const Dashboard = () => {
             if (s && s.success) setStats(s.data);
             if (o && o.success) setRecentOrders(o.data);
             if (r && r.success) setPendingReturns(Number(r.data.pending) || 0);
+            if (info && info.data) { setStoreLive(info.data.status === 'published'); setClarityId(info.data.clarityProjectId || null); }
             const c = info && info.data && info.data.capabilities;
             if (c) {
                 setCaps(c);
@@ -340,6 +344,10 @@ const Dashboard = () => {
                             ))}
                         </div>
                     </div>
+                )}
+
+                {storeLive && (localStorage.getItem('storeAdminRole') || 'owner') === 'owner' && (
+                    <ClarityCard storeId={storeId} clarityId={clarityId} onChange={setClarityId} />
                 )}
 
                 <div style={styles.recentOrders}>

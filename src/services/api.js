@@ -83,6 +83,10 @@ export const storeAdminAPI = {
         apiRequest(`/api/store/${storeId}/admin/orders/stats`),
 
     getStoreInfo: (storeId) => apiRequest(`/api/store/${storeId}/admin/store-info`),
+    connectClarity: (storeId, input) =>
+        apiRequest(`/api/store/${storeId}/admin/store-info/clarity`, 'PUT', { input }),
+    disconnectClarity: (storeId) =>
+        apiRequest(`/api/store/${storeId}/admin/store-info/clarity`, 'DELETE'),
 
     // Rentals
     getRentalMeta: (storeId) => apiRequest(`/api/store/${storeId}/admin/rentals/meta`),
