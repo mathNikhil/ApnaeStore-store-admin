@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { storeAdminAPI } from './services/api';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import Orders from './pages/Orders';
@@ -43,6 +43,31 @@ const playRisingChime = () => {
             o.stop(t + 0.4);
         });
     } catch (e) {}
+};
+
+// Keeps the store's name in the address bar (?store=therapycenter) so a copied link names the store.
+const StoreInUrl = () => {
+    const loc = useLocation();
+    const nav = useNavigate();
+    useEffect(() => {
+        const sub = localStorage.getItem('currentStoreSubdomain');
+        if (!sub || loc.pathname.startsWith('/login')) return;
+        if (/thermal|\/bill|combined-invoice/.test(loc.pathname)) return;
+        const p = new URLSearchParams(loc.search);
+        if (p.get('store') === sub) return;
+        p.set('store', sub);
+        nav({ pathname: loc.pathname, search: '?' + p.toString() }, { replace: true });
+    }, [loc.pathname, loc.search]);
+    return null;
+};
+
+// Where to send someone who is not signed in: the login page for THIS store, remembering the page they asked for.
+const toLogin = () => {
+    const p = new URLSearchParams(window.location.search);
+    const here = window.location.pathname;
+    if (here && here !== '/' && !here.startsWith('/login')) p.set('next', here);
+    const q = p.toString();
+    return '/login' + (q ? '?' + q : '');
 };
 
 const App = () => {
@@ -161,27 +186,28 @@ const getStaffRedirect = (pageKey) => {
 
     return (
         <BrowserRouter>
+            <StoreInUrl />
             <Routes>
                 <Route path="/login" element={<Login />} />
-                <Route path="/dashboard" element={isAuthenticated ? (getStaffRedirect('dashboard') ? <Navigate to={getStaffRedirect('dashboard')} /> : <Dashboard />) : <Navigate to={`/login${window.location.search}`} />} />
-                <Route path="/orders" element={isAuthenticated ? (getStaffRedirect('orders') ? <Navigate to={getStaffRedirect('orders')} /> : <Orders />) : <Navigate to={`/login${window.location.search}`} />} />
-                <Route path="/orders/:id" element={isAuthenticated ? (getStaffRedirect('orders') ? <Navigate to={getStaffRedirect('orders')} /> : <OrderDetail />) : <Navigate to={`/login${window.location.search}`} />} />
-                <Route path="/orders/:id/bill" element={isAuthenticated ? (getStaffRedirect('orders') ? <Navigate to={getStaffRedirect('orders')} /> : <OrderBill />) : <Navigate to={`/login${window.location.search}`} />} />
+                <Route path="/dashboard" element={isAuthenticated ? (getStaffRedirect('dashboard') ? <Navigate to={getStaffRedirect('dashboard')} /> : <Dashboard />) : <Navigate to={toLogin()} />} />
+                <Route path="/orders" element={isAuthenticated ? (getStaffRedirect('orders') ? <Navigate to={getStaffRedirect('orders')} /> : <Orders />) : <Navigate to={toLogin()} />} />
+                <Route path="/orders/:id" element={isAuthenticated ? (getStaffRedirect('orders') ? <Navigate to={getStaffRedirect('orders')} /> : <OrderDetail />) : <Navigate to={toLogin()} />} />
+                <Route path="/orders/:id/bill" element={isAuthenticated ? (getStaffRedirect('orders') ? <Navigate to={getStaffRedirect('orders')} /> : <OrderBill />) : <Navigate to={toLogin()} />} />
                 <Route path="/orders/:id/thermal" element={<ThermalBill />} />
                 <Route path="/rentals/:id/bill" element={<RentalBill mode="a4" />} />
                 <Route path="/rentals/:id/thermal" element={<RentalBill mode="thermal" />} />
-                <Route path="/orders/combined-invoice" element={isAuthenticated ? (getStaffRedirect('orders') ? <Navigate to={getStaffRedirect('orders')} /> : <CombinedInvoice />) : <Navigate to={`/login${window.location.search}`} />} />
-                <Route path="/customers" element={isAuthenticated ? (getStaffRedirect('customers') ? <Navigate to={getStaffRedirect('customers')} /> : <Customers />) : <Navigate to={`/login${window.location.search}`} />} />
-                <Route path="/reports" element={isAuthenticated ? (getStaffRedirect('reports') ? <Navigate to={getStaffRedirect('reports')} /> : <Reports />) : <Navigate to={`/login${window.location.search}`} />} />
-                <Route path="/performance" element={isAuthenticated ? (getStaffRedirect('performance') ? <Navigate to={getStaffRedirect('performance')} /> : <Performance />) : <Navigate to={`/login${window.location.search}`} />} />
-                <Route path="/staff" element={isAuthenticated ? (getStaffRedirect('staff') ? <Navigate to={getStaffRedirect('staff')} /> : <Staff />) : <Navigate to={`/login${window.location.search}`} />} />
-                <Route path="/couriers" element={isAuthenticated ? (getStaffRedirect('couriers') ? <Navigate to={getStaffRedirect('couriers')} /> : <Couriers />) : <Navigate to={`/login${window.location.search}`} />} />
-                <Route path="/returns" element={isAuthenticated ? (getStaffRedirect('returns') ? <Navigate to={getStaffRedirect('returns')} /> : <Returns />) : <Navigate to={`/login${window.location.search}`} />} />
-                <Route path="/returns/:id" element={isAuthenticated ? (getStaffRedirect('returns') ? <Navigate to={getStaffRedirect('returns')} /> : <ReturnDetail />) : <Navigate to={`/login${window.location.search}`} />} />
-                <Route path="/inventory" element={isAuthenticated ? (getStaffRedirect('inventory') ? <Navigate to={getStaffRedirect('inventory')} /> : <Inventory />) : <Navigate to={`/login${window.location.search}`} />} />
-                <Route path="/coupons" element={isAuthenticated ? (getStaffRedirect('coupons') ? <Navigate to={getStaffRedirect('coupons')} /> : <Coupons />) : <Navigate to={`/login${window.location.search}`} />} />
-                <Route path="/rentals" element={isAuthenticated ? (getStaffRedirect('orders') ? <Navigate to={getStaffRedirect('orders')} /> : <Rentals />) : <Navigate to={`/login${window.location.search}`} />} />
-                <Route path="/appointments" element={isAuthenticated ? (getStaffRedirect('appointments') ? <Navigate to={getStaffRedirect('appointments')} /> : <Appointments />) : <Navigate to={`/login${window.location.search}`} />} />
+                <Route path="/orders/combined-invoice" element={isAuthenticated ? (getStaffRedirect('orders') ? <Navigate to={getStaffRedirect('orders')} /> : <CombinedInvoice />) : <Navigate to={toLogin()} />} />
+                <Route path="/customers" element={isAuthenticated ? (getStaffRedirect('customers') ? <Navigate to={getStaffRedirect('customers')} /> : <Customers />) : <Navigate to={toLogin()} />} />
+                <Route path="/reports" element={isAuthenticated ? (getStaffRedirect('reports') ? <Navigate to={getStaffRedirect('reports')} /> : <Reports />) : <Navigate to={toLogin()} />} />
+                <Route path="/performance" element={isAuthenticated ? (getStaffRedirect('performance') ? <Navigate to={getStaffRedirect('performance')} /> : <Performance />) : <Navigate to={toLogin()} />} />
+                <Route path="/staff" element={isAuthenticated ? (getStaffRedirect('staff') ? <Navigate to={getStaffRedirect('staff')} /> : <Staff />) : <Navigate to={toLogin()} />} />
+                <Route path="/couriers" element={isAuthenticated ? (getStaffRedirect('couriers') ? <Navigate to={getStaffRedirect('couriers')} /> : <Couriers />) : <Navigate to={toLogin()} />} />
+                <Route path="/returns" element={isAuthenticated ? (getStaffRedirect('returns') ? <Navigate to={getStaffRedirect('returns')} /> : <Returns />) : <Navigate to={toLogin()} />} />
+                <Route path="/returns/:id" element={isAuthenticated ? (getStaffRedirect('returns') ? <Navigate to={getStaffRedirect('returns')} /> : <ReturnDetail />) : <Navigate to={toLogin()} />} />
+                <Route path="/inventory" element={isAuthenticated ? (getStaffRedirect('inventory') ? <Navigate to={getStaffRedirect('inventory')} /> : <Inventory />) : <Navigate to={toLogin()} />} />
+                <Route path="/coupons" element={isAuthenticated ? (getStaffRedirect('coupons') ? <Navigate to={getStaffRedirect('coupons')} /> : <Coupons />) : <Navigate to={toLogin()} />} />
+                <Route path="/rentals" element={isAuthenticated ? (getStaffRedirect('orders') ? <Navigate to={getStaffRedirect('orders')} /> : <Rentals />) : <Navigate to={toLogin()} />} />
+                <Route path="/appointments" element={isAuthenticated ? (getStaffRedirect('appointments') ? <Navigate to={getStaffRedirect('appointments')} /> : <Appointments />) : <Navigate to={toLogin()} />} />
                 <Route path="*" element={<Navigate to="/dashboard" />} />
             </Routes>
         </BrowserRouter>

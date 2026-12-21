@@ -66,16 +66,35 @@ const Staff = () => {
     const [accessSaving, setAccessSaving] = useState(false);
     const [accessError, setAccessError] = useState('');
     const [savedMsg, setSavedMsg] = useState('');
+    const [copiedKey, setCopiedKey] = useState('');
     const [shownPw, setShownPw] = useState(null); // { name, email, password } shown once after save
 
-    const generatePassword = () => {
+    const makePassword = () => {
         const L = 'abcdefghjkmnpqrstuvwxyz', U = 'ABCDEFGHJKMNPQRSTUVWXYZ', D = '23456789';
         const pick = (set) => set[crypto.getRandomValues(new Uint32Array(1))[0] % set.length];
         const chars = [pick(U), pick(L), pick(D), pick(D)];
         const all = L + U + D;
         while (chars.length < 10) chars.push(pick(all));
         for (let i = chars.length - 1; i > 0; i--) { const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1); [chars[i], chars[j]] = [chars[j], chars[i]]; }
-        setAccessPassword(chars.join(''));
+        return chars.join('');
+    };
+    const generatePassword = () => {
+        const pw = makePassword();
+        setAccessPassword(pw);
+        try { navigator.clipboard.writeText(pw); } catch (e) { /* ignore */ }
+    };
+
+    // One click from the staff card: new password, saved straight away, shown once with copy / WhatsApp buttons.
+    // Pages, outlet and emails are left exactly as they are.
+    const resetPassword = async (m) => {
+        if (!window.confirm(`Create a new password for ${m.name}? The old password stops working and ${m.name} is signed out everywhere.`)) return;
+        const pw = makePassword();
+        try {
+            const d = await storeAdminAPI.saveStaffAccess(storeId(), m.id, { password: pw });
+            if (!d.success) { setSavedMsg(''); alert(d.error || 'Could not set a new password'); return; }
+            setShownPw({ name: m.name, phone: m.phone || '', email: d.data.login_email || m.login_email, password: pw });
+            fetchStaff();
+        } catch (e) { alert(e.message || 'Could not set a new password'); }
     };
 
     const token = () => localStorage.getItem('storeAdminToken');
@@ -285,7 +304,7 @@ const Staff = () => {
                 setAccessError('The server did not keep the company email. The backend may be out of date. Nothing was saved.');
                 return;
             }
-            if (accessPassword) setShownPw({ name: accessModal.member.name, email: d.data.login_email, password: accessPassword });
+            if (accessPassword) setShownPw({ name: accessModal.member.name, phone: accessModal.member.phone || '', email: d.data.login_email, password: accessPassword });
             setSavedMsg(`Saved: ${accessModal.member.name}${d.data.login_email ? ' · ' + d.data.login_email : ''}${d.data.has_password ? ' · password set' : ''}`);
             setTimeout(() => setSavedMsg(''), 6000);
             closeAccessModal();
@@ -326,14 +345,37 @@ const Staff = () => {
                     {canEdit && <button style={s.addBtn} onClick={openAdd}>+ Add Staff</button>}
                 </div>
 
-                {shownPw && (
-                    <div style={{ background: '#fff8e1', border: '1px solid #f5d27a', borderRadius: 8, padding: '12px 14px', marginBottom: 12, fontSize: 13 }}>
-                        <b>Password for {shownPw.name}</b> ({shownPw.email}): <code style={{ background: '#fff', padding: '2px 8px', borderRadius: 4, fontSize: 15, letterSpacing: 1 }}>{shownPw.password}</code>
-                        <button onClick={() => navigator.clipboard && navigator.clipboard.writeText(shownPw.password)} style={{ marginLeft: 10, padding: '4px 10px', cursor: 'pointer' }}>Copy</button>
-                        <button onClick={() => setShownPw(null)} style={{ marginLeft: 6, padding: '4px 10px', cursor: 'pointer' }}>Done</button>
-                        <div style={{ color: '#8a6d00', marginTop: 6, fontSize: 12 }}>Shown once. Send it to them now. It is stored scrambled and nobody can read it later, so if it is lost, set a new one.</div>
-                    </div>
-                )}
+                {shownPw && (() => {
+                    const sub = localStorage.getItem('currentStoreSubdomain') || '';
+                    const shop = localStorage.getItem('currentStoreName') || 'the store';
+                    const link = sub ? `https://${sub}.aapnaestore.com/staff` : '';
+                    const msg = `Hi ${shownPw.name}, here is your login for ${shop}.\n` + (link ? `Sign in: ${link}\n` : '') + `Email: ${shownPw.email}\nPassword: ${shownPw.password}\nPlease keep this to yourself.`;
+                    const digits = String(shownPw.phone || '').replace(/\D/g, '');
+                    const wa = `https://wa.me/${digits.length === 10 ? '91' + digits : digits}?text=${encodeURIComponent(msg)}`;
+                    const copy = (t, key) => { try { navigator.clipboard.writeText(t); setCopiedKey(key); setTimeout(() => setCopiedKey(''), 2000); } catch (e) { /* ignore */ } };
+                    const btn = { padding: '9px 14px', borderRadius: 8, border: '1px solid #cfd6dd', background: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 600 };
+                    return (
+                        <div data-testid="login-details-modal" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+                            <div style={{ background: '#fff', borderRadius: 14, padding: 22, maxWidth: 460, width: '100%', boxShadow: '0 20px 50px rgba(0,0,0,0.3)' }}>
+                                <div style={{ fontSize: 17, fontWeight: 800, marginBottom: 4 }}>✓ Login saved for {shownPw.name}</div>
+                                <div style={{ fontSize: 12, color: '#8a6d00', marginBottom: 12 }}>The password shows only now. Copy it or send it before you press Done.</div>
+                                <div style={{ background: '#f6f8fa', borderRadius: 8, padding: '10px 12px', fontSize: 14, lineHeight: 1.7 }}>
+                                    {link && <div><span style={{ color: '#667' }}>Sign in:</span> {link}</div>}
+                                    <div><span style={{ color: '#667' }}>Email:</span> {shownPw.email}</div>
+                                    <div><span style={{ color: '#667' }}>Password:</span> <code data-testid="shown-password" style={{ background: '#fff', padding: '2px 8px', borderRadius: 4, fontSize: 16, letterSpacing: 1 }}>{shownPw.password}</code></div>
+                                </div>
+                                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
+                                    <button data-testid="copy-login-msg" style={{ ...btn, background: '#1a7f4b', color: '#fff', border: 'none' }} onClick={() => copy(msg, 'msg')}>{copiedKey === 'msg' ? 'Copied ✓' : 'Copy login message'}</button>
+                                    {digits.length >= 10 && <a data-testid="wa-send" href={wa} target="_blank" rel="noreferrer" style={{ ...btn, textDecoration: 'none', color: '#1a7f4b' }}>Send on WhatsApp</a>}
+                                    <button style={btn} onClick={() => copy(shownPw.password, 'pw')}>{copiedKey === 'pw' ? 'Copied ✓' : 'Copy password only'}</button>
+                                </div>
+                                <div style={{ textAlign: 'right', marginTop: 16 }}>
+                                    <button data-testid="login-details-done" style={{ ...btn, background: '#222', color: '#fff', border: 'none' }} onClick={() => setShownPw(null)}>Done</button>
+                                </div>
+                            </div>
+                        </div>
+                    );
+                })()}
                 {savedMsg && <div style={{ background: '#e8f5ee', color: '#1a3a26', padding: '10px 14px', borderRadius: 8, marginBottom: 12, fontSize: 13, fontWeight: 600 }}>✓ {savedMsg}</div>}
                 {isOwner && (
                     <div style={{ background: '#fff', border: '1px solid #e8eaed', borderRadius: 12, padding: '14px 16px', marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -445,6 +487,7 @@ const Staff = () => {
                                     {canEdit && <div style={s.cardActions}>
                                         <button style={s.editBtn} onClick={() => openEdit(m)}>Edit</button>
                                         {isOwner && <button style={s.accessBtn} onClick={() => openAccessModal(m)} title="Set portal access">🔑</button>}
+                                        {isOwner && m.login_email && m.has_password && <button data-testid="reset-pw" onClick={() => resetPassword(m)} title="Create a new password and show it once" style={{ ...s.accessBtn, fontSize: 12, fontWeight: 600 }}>New password</button>}
                                         <button
                                             style={m.is_active ? s.deactivateBtn : s.activateBtn}
                                             onClick={() => toggleActive(m)}>
@@ -501,6 +544,11 @@ const Staff = () => {
                                             value={accessPassword}
                                             onChange={e => setAccessPassword(e.target.value)}
                                         />
+                                        {accessPassword && (
+                                            <p data-testid="pw-unsaved" style={{ margin: '6px 0 0', fontSize: 12, color: '#b45309', fontWeight: 600 }}>
+                                                Not saved yet. Press Save Access below, then copy it from the box that opens.
+                                            </p>
+                                        )}
                                     </>
                                 )}
                                 <p style={{ margin: '5px 0 0', fontSize: 11, color: '#8e9eab' }}>
@@ -628,6 +676,11 @@ const Staff = () => {
                         </div>
 
                         {accessError && <p style={{ ...s.errTxt, margin: '0 20px 10px', fontWeight: 600 }}>{accessError}</p>}
+                        {accessPerms.orders === 'view' && (
+                            <p data-testid="orders-view-warning" style={{ margin: '0 20px 10px', fontSize: 12, color: '#b45309', fontWeight: 600 }}>
+                                Orders is set to View. This person cannot take orders at the storefront counter. Click Edit on the Orders row if they should.
+                            </p>
+                        )}
                         <div style={s.modalFooter}>
                             {enabledCount === 0 && (
                                 <p style={{ fontSize: 12, color: '#e07b00', margin: 0, flex: 1 }}>
@@ -711,7 +764,7 @@ const s = {
         padding: '3px 8px', background: '#f0f2f5', borderRadius: 20,
         fontSize: 11, color: '#8e9eab', fontWeight: 600,
     },
-    cardActions: { padding: '10px 14px', display: 'flex', gap: 6, borderTop: '1px solid #f0f2f5' },
+    cardActions: { padding: '10px 14px', display: 'flex', flexWrap: 'wrap', gap: 6, borderTop: '1px solid #f0f2f5' },
     editBtn: { flex: 1, padding: '6px 0', background: '#f0f2f5', color: '#556067', border: 'none', borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: 'pointer' },
     accessBtn: { padding: '6px 10px', background: '#e8f5ee', color: '#006d2f', border: 'none', borderRadius: 6, fontSize: 14, cursor: 'pointer', flexShrink: 0 },
     deactivateBtn: { flex: 1, padding: '6px 0', background: '#fdf0ef', color: '#e74c3c', border: 'none', borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: 'pointer' },

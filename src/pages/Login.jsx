@@ -15,6 +15,7 @@ const Login = () => {
     const [googleLoading, setGoogleLoading] = useState(false);
     const [error, setError] = useState('');
     const [subdomain, setSubdomain] = useState(null);
+    const [pickStore, setPickStore] = useState(() => { try { return localStorage.getItem('lastStoreSubdomain') || ''; } catch (e) { return ''; } });
     const [lockedOut, setLockedOut] = useState(false);
     const [countdown, setCountdown] = useState(0);
     const [cooldownEnds, setCooldownEnds] = useState(null);
@@ -109,12 +110,18 @@ const Login = () => {
         return `${mins}:${secs.toString().padStart(2, '0')}`;
     };
 
+    // The page the person asked for before being sent to login (same-site paths only).
+    const nextPath = () => {
+        const n = new URLSearchParams(window.location.search).get('next') || '';
+        return /^\/[A-Za-z0-9\-_/]*$/.test(n) && !n.startsWith('//') && !n.startsWith('/login') ? n : '';
+    };
+
     const saveStaffSession = (data, method = 'google') => {
         localStorage.setItem('storeAdminLoginMethod', method);
         localStorage.setItem('storeAdminToken', data.token);
         localStorage.setItem('currentStoreId', data.storeId);
         localStorage.setItem('currentStoreName', data.storeName || '');
-        localStorage.setItem('currentStoreSubdomain', subdomain);
+        localStorage.setItem('currentStoreSubdomain', subdomain); localStorage.setItem('lastStoreSubdomain', subdomain);
         localStorage.setItem('storeAdminRole', 'staff');
         localStorage.setItem('storeAdminStaffId', data.staffId);
         localStorage.setItem('storeAdminStaffName', data.staffName || '');
@@ -128,7 +135,7 @@ const Login = () => {
             localStorage.removeItem('storeAdminOutletName');
         }
         const perms = data.permissions || [];
-        window.location.href = '/' + (perms[0]?.page || 'orders');
+        window.location.href = (nextPath() || '/' + (perms[0]?.page || 'orders')) + '?store=' + encodeURIComponent(subdomain);
     };
 
     const handleStaffEmailLogin = async (e) => {
@@ -159,7 +166,7 @@ const Login = () => {
                 localStorage.setItem('storeAdminToken', result.data.token);
                 localStorage.setItem('currentStoreId', result.data.storeId);
                 localStorage.setItem('currentStoreName', result.data.storeName || '');
-                localStorage.setItem('currentStoreSubdomain', subdomain);
+                localStorage.setItem('currentStoreSubdomain', subdomain); localStorage.setItem('lastStoreSubdomain', subdomain);
                 localStorage.setItem('storeAdminRole', 'owner');
                 localStorage.removeItem('storeAdminPermissions');
                 localStorage.removeItem('storeAdminStaffName');
@@ -168,7 +175,7 @@ const Login = () => {
                 localStorage.removeItem('storeAdminOutletId');
                 localStorage.removeItem('storeAdminOutletName');
                 localStorage.removeItem('storeAdminLoginMethod');
-                navigate('/dashboard');
+                window.location.href = (nextPath() || '/dashboard') + '?store=' + encodeURIComponent(subdomain);
             } else if (result.lockedOut) {
                 setLockedOut(true); setCooldownEnds(result.cooldownEnds); setCountdown(result.remainingMs);
                 setError(result.error);
@@ -186,11 +193,23 @@ const Login = () => {
         return (
             <div style={s.container}>
                 <div style={s.card}>
-                    <div style={s.logo}>⚠️</div>
+                    <div style={s.logo}>📊</div>
                     <h1 style={s.title}>Store Admin</h1>
-                    <div style={s.errorBox}>
-                        This link is missing a store reference. Please use the admin link for your specific store.
-                    </div>
+                    <form data-testid="pick-store" onSubmit={(e) => {
+                        e.preventDefault();
+                        const v = pickStore.trim().toLowerCase().replace(/^https?:\/\//, '').split('.')[0].replace(/[^a-z0-9-]/g, '');
+                        if (!v) { setError('Type your store name, for example therapycenter'); return; }
+                        try { localStorage.setItem('lastStoreSubdomain', v); } catch (x) { /* ignore */ }
+                        const q = new URLSearchParams(window.location.search); q.set('store', v);
+                        const nx = nextPath(); if (nx) q.set('next', nx);
+                        window.location.href = '/login?' + q.toString();
+                    }}>
+                        <p style={s.subtitle}>Which store do you want to manage?</p>
+                        <input data-testid="pick-store-input" value={pickStore} onChange={(e) => setPickStore(e.target.value)}
+                            placeholder="Your store name, e.g. therapycenter" style={s.input} autoFocus />
+                        {error && <div style={s.errorBox}>{error}</div>}
+                        <button type="submit" style={s.button}>Continue</button>
+                    </form>
                 </div>
             </div>
         );
