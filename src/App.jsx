@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { storeAdminAPI } from './services/api';
+import { setFavicon, storeFaviconFrom } from './utils/favicon';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
@@ -58,6 +59,22 @@ const StoreInUrl = () => {
         p.set('store', sub);
         nav({ pathname: loc.pathname, search: '?' + p.toString() }, { replace: true });
     }, [loc.pathname, loc.search]);
+    return null;
+};
+
+// Shows this store's own tab icon (its favicon, else its logo) once we know which store this is.
+const StoreFavicon = () => {
+    useEffect(() => {
+        const p = new URLSearchParams(window.location.search);
+        const sub = p.get('store') || localStorage.getItem('currentStoreSubdomain') || localStorage.getItem('lastStoreSubdomain');
+        if (!sub || !/^[A-Za-z0-9-]+$/.test(sub)) return;
+        const base = import.meta.env.VITE_API_URL || 'http://localhost:5002';
+        let dead = false;
+        fetch(`${base}/api/public/store/${sub}`).then(r => r.json())
+            .then(j => { if (!dead && j && j.success && j.data) setFavicon(storeFaviconFrom(j.data)); })
+            .catch(() => {});
+        return () => { dead = true; };
+    }, []);
     return null;
 };
 
@@ -187,6 +204,7 @@ const getStaffRedirect = (pageKey) => {
     return (
         <BrowserRouter>
             <StoreInUrl />
+            <StoreFavicon />
             <Routes>
                 <Route path="/login" element={<Login />} />
                 <Route path="/dashboard" element={isAuthenticated ? (getStaffRedirect('dashboard') ? <Navigate to={getStaffRedirect('dashboard')} /> : <Dashboard />) : <Navigate to={toLogin()} />} />
