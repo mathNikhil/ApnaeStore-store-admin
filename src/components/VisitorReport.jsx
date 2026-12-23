@@ -68,6 +68,7 @@ export default function VisitorReport({ storeId }) {
     const [kind, setKind] = useState('influencer');
     const [name, setName] = useState('');
     const [copied, setCopied] = useState(false);
+    const [created, setCreated] = useState(false);
 
     const load = useCallback(() => {
         setLoading(true); setErr('');
@@ -83,6 +84,11 @@ export default function VisitorReport({ storeId }) {
         if (!data || !data.storeUrl || !n) return '';
         return `${data.storeUrl}/?utm_source=${encodeURIComponent(slug(where))}&utm_medium=${kind}&utm_campaign=${n}`;
     }, [data, where, kind, name]);
+
+    // "Created" only reflects a deliberate click — editing any field after that hides the old link
+    // again, so you can't walk away thinking you copied a link for "diwali-sale" when you'd actually
+    // changed the name to something else since.
+    useEffect(() => { setCreated(false); }, [where, kind, name]);
 
     const copy = () => {
         if (!link) return;
@@ -182,8 +188,16 @@ export default function VisitorReport({ storeId }) {
                                 {KIND.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                             </select>
                             <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Name, e.g. riya or diwali-sale" style={{ padding: 8, borderRadius: 8, border: '1px solid #d9dde2', flex: '1 1 200px' }} />
+                            <button
+                                data-testid="create-tagged-link"
+                                onClick={() => link && setCreated(true)}
+                                disabled={!link}
+                                style={{ ...btn(true), opacity: link ? 1 : 0.5, cursor: link ? 'pointer' : 'not-allowed' }}
+                            >
+                                + Create link
+                            </button>
                         </div>
-                        {link && (
+                        {created && link && (
                             <div style={{ marginTop: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                                 <code data-testid="utm-link" style={{ background: '#f3f4f6', padding: '8px 10px', borderRadius: 8, fontSize: 12, wordBreak: 'break-all', flex: '1 1 260px' }}>{link}</code>
                                 <button onClick={copy} style={btn(false)}>{copied ? 'Copied' : 'Copy link'}</button>
