@@ -104,8 +104,8 @@ export default function VisitorReport({ storeId }) {
         [['Devices', data.devices], ['Browsers', data.browsers], ['Operating systems', data.systems], ['Where visitors came from', data.sources]].forEach(([t, list]) => {
             row(t); row('Name', 'Visits', '%'); list.forEach((r) => row(r.name, r.visits, pct(r.visits, data.totals.visits))); row();
         });
-        row('Tagged links (influencers, ads, posts)'); row('Link name', 'Where', 'Type', 'Visits');
-        data.campaigns.forEach((c) => row(c.campaign || '', c.source || '', c.medium || '', c.visits)); row();
+        row('Tagged links (influencers, ads, posts)'); row('Link name', 'Where', 'Type', 'Unique visits', 'Repeat visits');
+        data.campaigns.forEach((c) => row(c.campaign || '', c.source || '', c.medium || '', c.uniqueVisits, c.repeatVisits)); row();
         row('Pages (allowed visitors only)'); row('Page', 'Views', 'Average seconds', 'Left the store here', 'Left here %');
         data.pages.forEach((p) => row(pageName(p.page, data.storeType), p.views, p.avgSeconds, p.exits, p.exitRate)); row();
         row(`Top ${noun} pages (allowed visitors only)`); row(noun, 'Views', 'Average seconds', 'Left the store here', 'Left here %');
@@ -191,11 +191,11 @@ export default function VisitorReport({ storeId }) {
                         )}
                         <div style={{ overflowX: 'auto', marginTop: 16 }}>
                             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                                <thead><tr><th style={th}>Link name</th><th style={th}>Where</th><th style={th}>Type</th><th style={{ ...th, textAlign: 'right' }}>Visits</th></tr></thead>
+                                <thead><tr><th style={th}>Link name</th><th style={th}>Where</th><th style={th}>Type</th><th style={{ ...th, textAlign: 'right' }}>Unique visits</th><th style={{ ...th, textAlign: 'right' }}>Repeat visits</th></tr></thead>
                                 <tbody>
-                                    {data.campaigns.length === 0 && <tr><td style={td} colSpan={4}><span style={{ color: '#8e9eab' }}>No tagged link has been used yet.</span></td></tr>}
+                                    {data.campaigns.length === 0 && <tr><td style={td} colSpan={5}><span style={{ color: '#8e9eab' }}>No tagged link has been used yet.</span></td></tr>}
                                     {data.campaigns.map((c, i) => (
-                                        <tr key={i}><td style={td}>{c.campaign || '–'}</td><td style={{ ...td, textTransform: 'capitalize' }}>{c.source || '–'}</td><td style={{ ...td, textTransform: 'capitalize' }}>{c.medium || '–'}</td><td style={{ ...td, textAlign: 'right' }}>{nf.format(c.visits)}</td></tr>
+                                        <tr key={i}><td style={td}>{c.campaign || '–'}</td><td style={{ ...td, textTransform: 'capitalize' }}>{c.source || '–'}</td><td style={{ ...td, textTransform: 'capitalize' }}>{c.medium || '–'}</td><td style={{ ...td, textAlign: 'right' }}>{nf.format(c.uniqueVisits)}</td><td style={{ ...td, textAlign: 'right' }}>{nf.format(c.repeatVisits)}</td></tr>
                                     ))}
                                 </tbody>
                             </table>
