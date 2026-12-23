@@ -396,7 +396,7 @@ const Coupons = () => {
     return (
         <div style={{ display: 'flex', minHeight: '100vh', background: '#f8fafc', fontFamily: 'Inter, sans-serif' }}>
             <Sidebar />
-            <div style={{ flex: 1, marginLeft: '260px', padding: '32px', minWidth: 0 }}>
+            <div className="main-content" style={{ flex: 1, marginLeft: window.innerWidth <= 900 ? 0 : '260px', padding: window.innerWidth <= 900 ? '60px 16px 16px' : '32px', minWidth: 0 }}>
 
                 {/* Header */}
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '24px' }}>

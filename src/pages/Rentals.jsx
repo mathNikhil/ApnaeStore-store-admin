@@ -259,7 +259,7 @@ export default function Rentals() {
     return (
         <div style={{ display: 'flex', minHeight: '100vh', background: '#f8fafc', fontFamily: 'Inter, sans-serif' }}>
             <Sidebar />
-            <div className="main-content" style={{ flex: 1, marginLeft: 260, padding: 32, minWidth: 0 }}>
+            <div className="main-content" style={{ flex: 1, marginLeft: window.innerWidth <= 900 ? 0 : 260, padding: window.innerWidth <= 900 ? '60px 16px 16px' : 32, minWidth: 0 }}>
                 <h1 style={{ fontSize: 22, fontWeight: 700, color: '#1e293b', margin: 0 }}>Rentals</h1>
                 {meta && !meta.enabled && <div style={{ ...card, marginTop: 14, color: '#b45309', fontSize: 13 }}>Rentals are switched off for this store. Turn on "Accept rental requests" in the store builder, under Rental settings.</div>}
                 <div style={{ display: 'flex', gap: 8, margin: '16px 0' }}>

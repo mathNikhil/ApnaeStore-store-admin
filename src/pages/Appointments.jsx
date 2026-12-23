@@ -543,7 +543,7 @@ const Appointments = () => {
                         <p style={{ color: '#8e9eab', marginTop: 4, marginBottom: 0 }}>Daily scheduler · {fmtDateHeader(date)}</p>
                     </div>
                     {/* Day navigation */}
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
                         <button style={S.navBtn} onClick={() => setDate(prev => addDays(prev, -1))}>◀ Prev</button>
                         <input
                             type="date"
@@ -1029,7 +1029,7 @@ const DetailRow = ({ label, value }) => (
 
 const S = {
     container: { display: 'flex', minHeight: '100vh', background: '#f0f2f5' },
-    main: { flex: 1, padding: '24px', marginLeft: '240px' },
+    main: { flex: 1, padding: window.innerWidth <= 900 ? '60px 16px 16px' : '24px', marginLeft: window.innerWidth <= 900 ? 0 : '240px' },
     header: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20, gap: 12, flexWrap: 'wrap' },
     navBtn: { padding: '8px 16px', border: '1px solid #c5cae9', borderRadius: 8, background: '#fff', color: '#2d3436', fontSize: 14, fontWeight: 600, cursor: 'pointer', userSelect: 'none' },
     statRow: { display: 'flex', gap: 12, marginBottom: 16, flexWrap: 'wrap' },

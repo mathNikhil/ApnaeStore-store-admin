@@ -432,7 +432,7 @@ const Dashboard = () => {
 const styles = {
     container: { display: 'flex', minHeight: '100vh', background: '#f0f2f5' },
     main: { flex: 1, padding: window.innerWidth <= 900 ? '60px 16px 16px' : '30px', marginLeft: window.innerWidth <= 900 ? 0 : 260 },
-    header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px' },
+    header: { display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: '30px' },
     headerRight: { display: 'flex', gap: '12px', alignItems: 'center' },
     dateRange: { padding: '8px 16px', background: 'white', borderRadius: '8px', fontSize: '14px', color: '#666' },
     statsGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '20px', marginBottom: '24px' },
@@ -462,7 +462,7 @@ Object.assign(styles, {
     td: { padding: '10px', fontSize: 14, borderBottom: '1px solid #f3f4f6', verticalAlign: 'top' },
     card: { background: 'white', padding: '20px 24px', borderRadius: 16, boxShadow: '0 2px 12px rgba(0,0,0,0.06)', marginBottom: 24 },
     h3: { margin: 0, fontSize: 16 },
-    rangeBox: { display: 'flex', background: 'white', borderRadius: 10, padding: 4, gap: 4 },
+    rangeBox: { display: 'flex', flexWrap: 'wrap', background: 'white', borderRadius: 10, padding: 4, gap: 4 },
     rangeBtn: { border: 'none', background: 'transparent', padding: '8px 14px', borderRadius: 8, cursor: 'pointer', fontSize: 13, color: '#666' },
     rangeBtnOn: { background: '#667eea', color: '#fff', fontWeight: 600 },
     attnRow: { display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', border: '1px solid', borderRadius: 12, cursor: 'pointer', fontSize: 14 },

@@ -722,7 +722,7 @@ const Orders = () => {
 // ── Table styles ──────────────────────────────────────────────────────────────
 const styles = {
     container: { display: 'flex', minHeight: '100vh', background: '#f0f2f5' },
-    main: { flex: 1, padding: '24px', marginLeft: '240px', minWidth: 0 },
+    main: { flex: 1, padding: window.innerWidth <= 900 ? '60px 16px 16px' : '24px', marginLeft: window.innerWidth <= 900 ? 0 : '240px', minWidth: 0 },
     header: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '20px', gap: '12px', flexWrap: 'wrap' },
     exportBtn: { padding: '10px 18px', background: '#006d2f', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: '600', cursor: 'pointer', fontSize: '13px', whiteSpace: 'nowrap' },
     searchBar: { display: 'flex', gap: '12px', marginBottom: '20px', flexWrap: 'wrap', alignItems: 'center' },
