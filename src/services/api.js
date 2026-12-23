@@ -84,6 +84,8 @@ export const storeAdminAPI = {
 
     getVisitors: (storeId, params = {}) =>
         apiRequest(`/api/store/${storeId}/admin/analytics/visitors?${new URLSearchParams(params).toString()}`),
+    createTaggedLink: (storeId, input) =>
+        apiRequest(`/api/store/${storeId}/admin/analytics/visitors/tagged-links`, 'POST', input),
     getStoreInfo: (storeId) => apiRequest(`/api/store/${storeId}/admin/store-info`),
     connectClarity: (storeId, input) =>
         apiRequest(`/api/store/${storeId}/admin/store-info/clarity`, 'PUT', { input }),

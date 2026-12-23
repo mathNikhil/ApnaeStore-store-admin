@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { storeAdminAPI } from '../services/api';
 
 // The shop's own visitor numbers (device, browser, where people came from, pages, time, drop-off).
@@ -14,6 +14,10 @@ const pageName = (page, type) => {
 };
 const WHERE = [['instagram', 'Instagram'], ['facebook', 'Facebook'], ['whatsapp', 'WhatsApp'], ['youtube', 'YouTube'], ['x (twitter)', 'X (Twitter)'], ['telegram', 'Telegram'], ['other', 'Other']];
 const KIND = [['influencer', 'Influencer'], ['ad', 'Paid ad'], ['post', 'Post or story'], ['bio', 'Bio link'], ['message', 'Message or broadcast']];
+// Links come back from the server with source slugged to match real traffic (e.g. "x (twitter)" -> "x-twitter"),
+// so look the pretty label back up for display rather than showing the raw slug in the table.
+const WHERE_BY_SLUG = Object.fromEntries(WHERE.map(([v, l]) => [v.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''), l]));
+const KIND_BY_VALUE = Object.fromEntries(KIND);
 
 const nf = new Intl.NumberFormat('en-IN');
 const fmtSec = (s) => { s = Math.round(Number(s) || 0); if (s < 60) return `${s}s`; const m = Math.floor(s / 60); return `${m}m ${String(s % 60).padStart(2, '0')}s`; };
@@ -67,8 +71,9 @@ export default function VisitorReport({ storeId }) {
     const [where, setWhere] = useState('instagram');
     const [kind, setKind] = useState('influencer');
     const [name, setName] = useState('');
-    const [copied, setCopied] = useState(false);
-    const [created, setCreated] = useState(false);
+    const [creating, setCreating] = useState(false);
+    const [createErr, setCreateErr] = useState('');
+    const [copiedSlug, setCopiedSlug] = useState('');
 
     const load = useCallback(() => {
         setLoading(true); setErr('');
@@ -79,21 +84,24 @@ export default function VisitorReport({ storeId }) {
     }, [storeId, range]);
     useEffect(() => { load(); }, [load]);
 
-    const link = useMemo(() => {
-        const n = slug(name);
-        if (!data || !data.storeUrl || !n) return '';
-        return `${data.storeUrl}/?utm_source=${encodeURIComponent(slug(where))}&utm_medium=${kind}&utm_campaign=${n}`;
-    }, [data, where, kind, name]);
+    const createLink = async () => {
+        if (!slug(name)) { setCreateErr('Give it a name first.'); return; }
+        setCreating(true); setCreateErr('');
+        try {
+            const res = await storeAdminAPI.createTaggedLink(storeId, { name, source: where, medium: kind });
+            if (res && res.success) { setName(''); load(); }
+            else setCreateErr((res && res.error) || 'Could not create that link.');
+        } catch (e) {
+            setCreateErr('Could not create that link. Please try again.');
+        } finally {
+            setCreating(false);
+        }
+    };
 
-    // "Created" only reflects a deliberate click — editing any field after that hides the old link
-    // again, so you can't walk away thinking you copied a link for "diwali-sale" when you'd actually
-    // changed the name to something else since.
-    useEffect(() => { setCreated(false); }, [where, kind, name]);
-
-    const copy = () => {
-        if (!link) return;
-        const done = () => { setCopied(true); setTimeout(() => setCopied(false), 1800); };
-        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done).catch(() => {});
+    const copy = (key, text) => {
+        if (!text) return;
+        const done = () => { setCopiedSlug(key); setTimeout(() => setCopiedSlug(''), 1800); };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done).catch(() => {});
         else done();
     };
 
@@ -110,8 +118,8 @@ export default function VisitorReport({ storeId }) {
         [['Devices', data.devices], ['Browsers', data.browsers], ['Operating systems', data.systems], ['Where visitors came from', data.sources]].forEach(([t, list]) => {
             row(t); row('Name', 'Visits', '%'); list.forEach((r) => row(r.name, r.visits, pct(r.visits, data.totals.visits))); row();
         });
-        row('Tagged links (influencers, ads, posts)'); row('Link name', 'Where', 'Type', 'Unique visits', 'Repeat visits');
-        data.campaigns.forEach((c) => row(c.campaign || '', c.source || '', c.medium || '', c.uniqueVisits, c.repeatVisits)); row();
+        row('Tagged links (influencers, ads, posts)'); row('Link name', 'Link', 'Where', 'Type', 'Unique visits', 'Repeat visits');
+        data.campaigns.forEach((c) => row(c.name || '', c.link || '', WHERE_BY_SLUG[c.source] || c.source || '', KIND_BY_VALUE[c.medium] || c.medium || '', c.uniqueVisits, c.repeatVisits)); row();
         row('Pages (allowed visitors only)'); row('Page', 'Views', 'Average seconds', 'Left the store here', 'Left here %');
         data.pages.forEach((p) => row(pageName(p.page, data.storeType), p.views, p.avgSeconds, p.exits, p.exitRate)); row();
         row(`Top ${noun} pages (allowed visitors only)`); row(noun, 'Views', 'Average seconds', 'Left the store here', 'Left here %');
@@ -190,26 +198,34 @@ export default function VisitorReport({ storeId }) {
                             <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Name, e.g. riya or diwali-sale" style={{ padding: 8, borderRadius: 8, border: '1px solid #d9dde2', flex: '1 1 200px' }} />
                             <button
                                 data-testid="create-tagged-link"
-                                onClick={() => link && setCreated(true)}
-                                disabled={!link}
-                                style={{ ...btn(true), opacity: link ? 1 : 0.5, cursor: link ? 'pointer' : 'not-allowed' }}
+                                onClick={createLink}
+                                disabled={creating || !slug(name)}
+                                style={{ ...btn(true), opacity: (creating || !slug(name)) ? 0.5 : 1, cursor: (creating || !slug(name)) ? 'not-allowed' : 'pointer' }}
                             >
-                                + Create link
+                                {creating ? 'Creating…' : '+ Create link'}
                             </button>
                         </div>
-                        {created && link && (
-                            <div style={{ marginTop: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                                <code data-testid="utm-link" style={{ background: '#f3f4f6', padding: '8px 10px', borderRadius: 8, fontSize: 12, wordBreak: 'break-all', flex: '1 1 260px' }}>{link}</code>
-                                <button onClick={copy} style={btn(false)}>{copied ? 'Copied' : 'Copy link'}</button>
-                            </div>
-                        )}
+                        {createErr && <p style={{ color: '#c0392b', fontSize: 13, margin: '8px 0 0' }}>{createErr}</p>}
                         <div style={{ overflowX: 'auto', marginTop: 16 }}>
                             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                                <thead><tr><th style={th}>Link name</th><th style={th}>Where</th><th style={th}>Type</th><th style={{ ...th, textAlign: 'right' }}>Unique visits</th><th style={{ ...th, textAlign: 'right' }}>Repeat visits</th></tr></thead>
+                                <thead><tr><th style={th}>Link name</th><th style={th}>Link</th><th style={th}>Where</th><th style={th}>Type</th><th style={{ ...th, textAlign: 'right' }}>Unique visits</th><th style={{ ...th, textAlign: 'right' }}>Repeat visits</th></tr></thead>
                                 <tbody>
-                                    {data.campaigns.length === 0 && <tr><td style={td} colSpan={5}><span style={{ color: '#8e9eab' }}>No tagged link has been used yet.</span></td></tr>}
+                                    {data.campaigns.length === 0 && <tr><td style={td} colSpan={6}><span style={{ color: '#8e9eab' }}>No tagged link has been used yet.</span></td></tr>}
                                     {data.campaigns.map((c, i) => (
-                                        <tr key={i}><td style={td}>{c.campaign || '–'}</td><td style={{ ...td, textTransform: 'capitalize' }}>{c.source || '–'}</td><td style={{ ...td, textTransform: 'capitalize' }}>{c.medium || '–'}</td><td style={{ ...td, textAlign: 'right' }}>{nf.format(c.uniqueVisits)}</td><td style={{ ...td, textAlign: 'right' }}>{nf.format(c.repeatVisits)}</td></tr>
+                                        <tr key={i}>
+                                            <td style={td}>{c.name || '–'}</td>
+                                            <td style={td}>
+                                                {c.link ? (
+                                                    <button onClick={() => copy(c.slug, c.link)} style={{ border: 'none', background: 'none', color: '#1565c0', cursor: 'pointer', fontSize: 13, padding: 0, textAlign: 'left' }}>
+                                                        {copiedSlug === c.slug ? 'Copied!' : c.link.replace('https://', '')}
+                                                    </button>
+                                                ) : '–'}
+                                            </td>
+                                            <td style={td}>{WHERE_BY_SLUG[c.source] || c.source || '–'}</td>
+                                            <td style={td}>{KIND_BY_VALUE[c.medium] || c.medium || '–'}</td>
+                                            <td style={{ ...td, textAlign: 'right' }}>{nf.format(c.uniqueVisits)}</td>
+                                            <td style={{ ...td, textAlign: 'right' }}>{nf.format(c.repeatVisits)}</td>
+                                        </tr>
                                     ))}
                                 </tbody>
                             </table>
